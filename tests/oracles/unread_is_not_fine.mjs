@@ -80,9 +80,9 @@ ck("  ...the edge: whole 90 days after the month began, no longer a day later", 
 
 console.log("\n  the recap's due dates are the villa's calendar days:");
 const midnight = localMidnight(NOW);
-const due = (dueAt, now) => {
-  const fm = { ...EMPTY_FM_DATA, schedules: [{ id: "s", title: "Pool visit", everyDays: 3, enabled: true }],
-    completions: [{ id: "c", scheduleId: "s", at: new Date(dueAt - 3 * DAY_MS).toISOString(), photoIds: [] }] };
+const due = (dueAt, now, everyDays = 3) => {
+  const fm = { ...EMPTY_FM_DATA, schedules: [{ id: "s", title: "Pool visit", everyDays, enabled: true }],
+    completions: [{ id: "c", scheduleId: "s", at: new Date(dueAt - everyDays * DAY_MS).toISOString(), photoIds: [] }] };
   return recap({ fm, now, month: "2026-12" }).split("\n").find((l) => l.startsWith("| Pool visit")) ?? "";
 };
 let row = due(midnight - 4 * HOUR_MS, midnight + 7 * HOUR_MS);
@@ -92,5 +92,9 @@ ck("due tomorrow 06:00, read at 20:00: in 1 day", row.includes("Due in 1 day (by
 row = due(midnight + 22 * HOUR_MS, midnight + 1 * HOUR_MS);
 ck("due tonight: today", row.includes("Due today (by"), row);
 row = due(midnight + 6 * HOUR_MS, midnight + 20 * HOUR_MS);
-ck("due this morning, read tonight: overdue, \"Was due today\"", row.includes("**Overdue** | Was due today (by"), row);
+ck("due this morning, read tonight: still due today, not overdue", row.includes("Due Soon | Due today (by"), row);
+const allDay = [1, 3, 5, 30].flatMap((every) => [1, 9, 15, 23].map((hour) => due(midnight + 20 * HOUR_MS, midnight + hour * HOUR_MS, every)));
+ck("  ...at any hour of its due day, whatever its interval: Due Soon, as its line says", allDay.every((r) => r.includes("Due Soon | Due today (by")), allDay.filter((r) => !r.includes("Due Soon | Due today")));
+row = due(midnight - 1000, midnight + 1000);
+ck("due yesterday, its day just over: overdue, and the line says the same", row.includes("**Overdue** | 1 day overdue (by"), row);
 done("✅ what could not be read is never said to be fine: doors, lights, an older month's faults, a due date");

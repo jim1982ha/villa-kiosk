@@ -1,6 +1,7 @@
 // src/pages/Dashboard.tsx
 // Main page: 3D canvas + HUD + panels + teleport + settings + onboarding.
 
+import { leaveOpenForms } from "@/hooks/openForms";
 import { useIssueLink } from "@/hooks/useIssueLink";
 import { issueNotOpen } from "@/utils/issueLink";
 import { useFmData } from "@/fm/FmDataContext";
@@ -195,8 +196,11 @@ function VillaView({ setSceneEntityIds, notices }: {
   // this profile lands on Issues, said so once
   useIssueLink(role !== null && loaded && villaRead && recordsRead, (ask) => {
     const home = homeOf({ alert: ask.number });
-    go({ type: "land", home });
-    if (!home && mayOpen("cockpit", doors)) notices.raise({ text: issueNotOpen(ask.number), tone: "info" });
+    // ...what is typed in an open form asked about first, as a notice's Open
+    leaveOpenForms(() => {
+      go({ type: "land", home });
+      if (!home && mayOpen("cockpit", doors)) notices.raise({ text: issueNotOpen(ask.number), tone: "info" });
+    });
   });
   const openSurface = useCallback((surface: Surface) => go({ type: "openWindow", window: surface }), [go]);
   const closeSurface = useCallback((surface: Surface) => go({ type: "closeWindow", window: surface }), [go]);

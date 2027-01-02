@@ -45,23 +45,22 @@ ck("nothing open: no line, Open Ticket offered", bare.lines.length === 0 && bare
 
 console.log("\n  what decides it, by value:");
 {
-  const { deviceWindow, drawnLines } = await import("@/config/deviceWindow");
+  const { deviceWindow } = await import("@/config/deviceWindow");
   const { attentionFor, attentionOf } = await import("@/config/attention");
   const { cockpitIssues, cardOfTicket } = await import("@/config/cockpitIssues");
   const { devicesOf } = await import("../consistency/devices.mjs");
   const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
-  const of = (tickets, state, writing = null) => {
+  const of = (tickets, state) => {
     const entities = { [LEAK]: { entity_id: LEAK, state, attributes: { device_class: "moisture" }, last_changed: moment(-5), last_updated: moment(-5), context: { id: "" } } };
     const devices = devicesOf({ ids: [LEAK], entities, unavailable: state === "unavailable" ? [LEAK] : [] }), fmData = { ...EMPTY_FM_DATA, tickets };
     const view = attentionFor({ devices, ...attentionOf({ devices, entities, entityMap: {}, resolvedRooms: {}, fmData }) }, () => true);
     const issues = cockpitIssues(view, { fmData, cadence: null, now: new Date(), entities, entityMap: {}, resolvedRooms: {} });
     const w = deviceWindow([LEAK], { cards: issues.open, records: tickets, cardOf: (t) => cardOfTicket(issues, t), attentionItems: view.attentionItems, devices });
-    return { lines: drawnLines(w.lines, (id) => id === writing).map((l) => l.key).join(), leak: w.says("alarm", LEAK, "Leak detected"), lost: w.says("unavailable", LEAK, "Unavailable"), footer: w.needsOpenTicket };
+    return { lines: w.lines.map((l) => l.key).join(), leak: w.says("alarm", LEAK, "Leak detected"), lost: w.says("unavailable", LEAK, "Unavailable"), footer: w.needsOpenTicket };
   };
   const is = (name, got, want) => ck(name, JSON.stringify(got) === JSON.stringify(want), got);
   is("red with its ticket: the issue card's line, which says the leak", of([A], "on"), { lines: "issues", leak: true, lost: false, footer: false });
   is("  ...and a second ticket: its own line after it", of([A, B], "on"), { lines: "issues,b", leak: true, lost: false, footer: false });
-  is("  ...its Close form being filled in when the device turned red: its line stays, in its place", of([A, B], "on", "a"), { lines: "issues,a,b", leak: true, lost: false, footer: false });
   is("  ...and a fault nobody took on: on the issue card", of([A, ticket("c", "Seal is loose", "open")], "on"), { lines: "issues", leak: true, lost: false, footer: false });
   is("red with no record: the issue card offers Open Ticket, not the footer", of([], "on"), { lines: "issues", leak: true, lost: false, footer: false });
   is("offline with its ticket: the ticket's line alone, which says it", of([A], "unavailable"), { lines: "a", leak: false, lost: true, footer: false });

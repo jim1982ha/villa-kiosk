@@ -6,16 +6,19 @@
 import { deviceTickets, offersTicket } from "@/fm/deviceWork";
 import type { FmTicket } from "@/fm/fmTypes";
 import { cardFocused, lateTasksOn, type AttentionItem, type LateTask } from "./attention";
-import { cardsSayState, ticketSaysState, type CardView } from "./cockpitCard";
+import { cardRecords, cardsSayState, ticketSaysState, type CardView } from "./cockpitCard";
 import type { VillaDevices } from "./deviceGroups";
 
 /** One folded line: the device's issue cards together, or one ticket in progress. */
 export type CaseLine =
   | { kind: "issues"; key: "issues"; cards: CardView[] }
-  | { kind: "ticket"; key: string; ticket: FmTicket; card: CardView; /** On its issue card already (drawnLines). */ onCard: boolean };
+  | { kind: "ticket"; key: string; ticket: FmTicket; card: CardView };
+
+/** The Facility records a line's cards draw. */
+export const lineRecords = (l: CaseLine): string[] => (l.kind === "ticket" ? [l.ticket.id] : l.cards.flatMap(cardRecords));
 
 export interface DeviceWindow {
-  /** Its lines in order; drawn through drawnLines. */
+  /** Its lines in order, each case once. */
   lines: CaseLine[];
   /** Its late tasks, each a link under the lines. */
   late: LateTask[];
@@ -24,12 +27,6 @@ export interface DeviceWindow {
   /** No line holds a ticket or offers to open one: the footer does. */
   needsOpenTicket: boolean;
 }
-
-/** The lines to draw: each case once. ⚠️ A FORM BEING FILLED IN STAYS (review, 2027-01-01): the device turning red moves
- *  its ticket to the issue card, and what was typed in the ticket's Close form went with its line; the line stays while
- *  `writing` says its form is open. */
-export const drawnLines = (lines: readonly CaseLine[], writing: (ticket: string) => boolean): CaseLine[] =>
-  lines.filter((l) => l.kind === "issues" || !l.onCard || writing(l.key));
 
 /** The window on `ids` (the device and its linked entity; none for a profile that does not manage Facility work). */
 export function deviceWindow(ids: readonly string[], from: {
@@ -47,13 +44,13 @@ export function deviceWindow(ids: readonly string[], from: {
   // its own. By its record, never by its device: another ticket of the device keeps its line
   const held = new Set(cards.flatMap((c) => c.lines.flatMap((l) => l.records.map((r) => r.id))));
   const tickets = deviceTickets(from.records, cardOfRecord, (device) => cardFocused(device, ids, deviceOf))
-    .map((ticket) => ({ kind: "ticket" as const, key: ticket.id, ticket, card: from.cardOf(ticket), onCard: held.has(ticket.id) }));
-  const own = tickets.filter((t) => !t.onCard);
+    .filter((ticket) => !held.has(ticket.id))
+    .map((ticket) => ({ kind: "ticket" as const, key: ticket.id, ticket, card: from.cardOf(ticket) }));
   return {
     lines: [...(cards.length ? [{ kind: "issues" as const, key: "issues" as const, cards }] : []), ...tickets],
     late: lateTasksOn(from.attentionItems, ids, deviceOf),
     says: (kind, entityId, words) => cardsSayState(cards, kind, entityId, words)
-      || own.some(({ card }) => cardFocused(card.entityId, [entityId], deviceOf) && ticketSaysState(card, words)),
-    needsOpenTicket: !own.length && !cards.some((c) => c.lines.some((l) => offersTicket(l.actions))),
+      || tickets.some(({ card }) => cardFocused(card.entityId, [entityId], deviceOf) && ticketSaysState(card, words)),
+    needsOpenTicket: !tickets.length && !cards.some((c) => c.lines.some((l) => offersTicket(l.actions))),
   };
 }

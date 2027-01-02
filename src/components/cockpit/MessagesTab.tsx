@@ -23,7 +23,7 @@ import { camerasToWatch, cameraOfPhoto } from "@/utils/panelRules";
 import type { Doors } from "@/auth/doors";
 import { useVillaModel } from "@/config/VillaModel";
 import type { LinkTab } from "@/config/attention";
-import type { CardView } from "@/config/cockpitCard";
+import { cardRecords, type CardView } from "@/config/cockpitCard";
 import type { Landing } from "@/pages/screen";
 
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
@@ -42,7 +42,8 @@ import RecordCard, { type RecordCardProps } from "@/components/fm/RecordCard";
 import { eraseMessage, photoOrder, titleSentences, type Announcement } from "@/messages/announcements";
 import { QUIET_PILL } from "@/fm/tone";
 import { CockpitAttentionRow } from "./IssueCard";
-import { useCardWork, type CardWork } from "@/components/fm/WorkButtons";
+import { StageDrawn, useCardWork, type CardWork, type Stage } from "@/components/fm/WorkButtons";
+import { useListEditor } from "@/components/fm/ListEditor";
 import { withCount } from "@/utils/countBadge";
 import { countOf } from "@/utils/countOf";
 import EmptyLine from "@/components/common/EmptyLine";
@@ -108,6 +109,9 @@ function WatchLive({ camera, onOpenEntity }: { camera: VisitCamera; onOpenEntity
   return <Button icon={<Video size={14} aria-hidden />} onClick={() => onOpenEntity(camera.id)}>{`Live View: ${camera.name}`}</Button>;
 }
 
+/** The Facility records a card of the Inbox draws: an issue's; none on a message alone. */
+const recordsOf = (i: MessageItem): readonly string[] => (i.kind === "issue" ? cardRecords(i.card) : []);
+
 /** The camera a Watch live opens: its id and the name a person reads. */
 interface VisitCamera { id: string; name: string }
 
@@ -166,9 +170,6 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   // recomputed every card on each push from the villa's system
   const { kept, villa, complete, unread, unreadReports, unreadVisits, issues } = useAnnouncements();
   const { open, watched, closed, ticketAlerts, inProgress } = issues;
-  // ⚠️ ONE PER LIST (WorkButtons CardWork, as the Tickets tab's): one per card line, a second card's question left the
-  // first one asking
-  const work = useCardWork();
   // something unread: opened on Notifications (ticket 18 of "One inbox"); a landing's filter first, then the one it was
   // last on while the Cockpit stayed open
   const startFilter = landing?.filter ?? lastFilter;
@@ -176,6 +177,18 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   // ⚠️ UNTIL ONE IS CHOSEN, IT FOLLOWS WHAT IS UNREAD (architecture review, 2026-10-30): VESTA's feed may be read a moment
   // after the Cockpit opened (a reload), and the Inbox stayed on Issues over unread notifications
   const [chosen, setChosen] = useState(!!startFilter);
+  const [selected, setSelected] = useState<string | null>(null);
+  // made again only when the cards, the messages, the filter or the item asked for are others (it was made at every
+  // draw of the Inbox, twice on opening it)
+  const view = useMemo(() => messagesView({ open, watched, closed, announcements: kept, villa, ticketAlerts, filter, selected }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the villa's time zone: its alerts' moments are written in it
+    [open, watched, closed, kept, villa, ticketAlerts, filter, selected, villaTimeZone()]);
+  // the one form open in the Inbox, under the card of its records wherever it is listed (ListEditor)
+  const listed = useMemo(() => [...view.issues, ...view.visits, ...view.watched, ...view.closed].flatMap(recordsOf), [view]);
+  const editor = useListEditor<Stage>(listed);
+  // ⚠️ ONE PER LIST (WorkButtons CardWork, as the Tickets tab's): one per card line, a second card's question left the
+  // first one asking
+  const work = useCardWork(editor);
   // a filter chosen drops a landing's mark (`look`, below): the landing sets its own after choosing its filter; it is
   // the Inbox's filter while the Cockpit stays open
   // ⚠️ A FILTER PICKED WHILE A FORM HOLDS SOMETHING TYPED ASKS FIRST (owner, 2026-12-23: Open Ticket's form is under its
@@ -196,20 +209,14 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const [looked, setLooked] = useState<ReadonlySet<MessagesFilter>>(() => new Set([filter]));
   useEffect(() => setLooked((s) => (s.has(filter) ? s : new Set([...s, filter]))), [filter]);
   const badges = unreadBadges(atOpening, new Set([...looked, filter]));
-  const [selected, setSelected] = useState<string | null>(null);
   // which sections are open: Open issues, Notifications and Reports open, Watch and Closed folded (owner, 2026-10-25,
   // 2026-10-28)
   const [folds, setFolds] = useState({ issues: true, notes: true, reports: true, visits: true, watch: false, closed: false });
   const fold = (k: keyof typeof folds) => setFolds((f) => ({ ...f, [k]: !f[k] }));
 
-  // made again only when the cards, the messages, the filter or the item asked for are others (it was made at every
-  // draw of the Inbox, twice on opening it)
-  const view = useMemo(() => messagesView({ open, watched, closed, announcements: kept, villa, ticketAlerts, filter, selected }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the villa's time zone: its alerts' moments are written in it
-    [open, watched, closed, kept, villa, ticketAlerts, filter, selected, villaTimeZone()]);
   // ⚠️ OPEN ISSUES IN PAGES OF TEN, AS THE OTHERS (owner, 2026-12-06: "long lists are pages of ten")
   // ...its pages and folds asking before a card's form under it goes, and following that card (common/Paged)
-  const form = work.inRow((i: MessageItem, cardKey) => cardKey.startsWith(`${i.key}|`));
+  const form = editor.inRow(recordsOf);
   const issuesPaged = usePaged(view.issues, PAGE_CARDS, { form, of: filter });
   // ⚠️ THE VILLA'S RINGS AND VISITS, PAGES OF TEN (owner, 2026-12-06, option B1)
   const visitsPaged = usePaged(view.visits, PAGE_CARDS, { form, of: filter });
@@ -284,6 +291,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
           </div>
         )}
       </div>
+      <StageDrawn work={work} />
       {showsIssues && (
         <ListSection title="Open Issues" count={view.openCount} open={folds.issues} onToggle={() => issuesPaged.guarded(() => fold("issues"))}
           tip={canManage ? <FaultTiming /> : undefined}>

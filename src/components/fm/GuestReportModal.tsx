@@ -97,7 +97,7 @@ export default function GuestReportModal({
         </>
       ) : (
         <>
-          <FormBody className="fm-stack">
+          <FormBody className="fm-stack" onDiscard={onClose}>
             {deviceLabel && (
               <div className="named-field">
                 <span>Device</span>

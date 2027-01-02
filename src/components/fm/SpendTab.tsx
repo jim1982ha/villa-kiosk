@@ -106,7 +106,7 @@ export default function SpendTab(
   });
 
   const form = (
-    <FmForm title={editingId ? "Edit Spend Entry" : "Record Maintenance Spend"}>
+    <FmForm title={editingId ? "Edit Spend Entry" : "Record Maintenance Spend"} onDiscard={editor.close}>
       <div className="named-field">
         <span className="with-tip">Device
           <InfoTip label="Device Information">Search or enter a device manually. Leave blank for an expense of the entire villa.</InfoTip></span>

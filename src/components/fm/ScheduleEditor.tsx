@@ -62,7 +62,7 @@ export function useScheduleForm() {
   };
 
   const form = (
-    <FmForm title={editingId ? "Edit Task" : "New Maintenance Task"}>
+    <FmForm title={editingId ? "Edit Task" : "New Maintenance Task"} onDiscard={editor.close}>
 
       <label className="named-field">
         <span>Task</span>
@@ -123,8 +123,8 @@ export default function ScheduleEditor({ form: { editor, task, startAdd, form } 
           <Button icon={<Plus size={16} />} onClick={startAdd}> Add Task</Button>
         )}
         <InfoTip label="Task Information">
-          Each task recurs at its defined interval. It becomes overdue once the interval since its last completion has
-          elapsed. Each task has one card in the list above, with the actions Log, Pause and Edit.
+          Each task recurs at its defined interval. It is due one interval after its last completion, and overdue once
+          its due day has ended. Each task has one card in the list above, with the actions Log, Pause and Edit.
         </InfoTip>
       </div>
 

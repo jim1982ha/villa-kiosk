@@ -40,6 +40,29 @@ await render(h(Win, { forms: 0 }));                   // the form is gone: saved
 await outside();
 ck("a form that is gone holds nothing: the window closes at once", left.join() === "closed" && !win.asking, { left, asking: win.asking });
 
+// ⚠️ WHAT STANDS OUTSIDE THE WINDOW ASKS TOO (architecture review, 2027-01-02): a notice's Open, the update notice's tap
+const { leaveOpenForms } = await import("@/hooks/openForms");
+const { closeWindowsForFreshView } = await import("@/hooks/useBackToClose");
+const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
+left.length = 0;
+const Closing = () => { form = useTypedForm(() => left.push("form closed")); return null; };
+const Page = ({ open = true }) => { win = useFormGuard(); return h(TypedForms.Provider, { value: win.forms }, open && h(Closing)); };
+await render(h(Page));
+await act(() => leaveOpenForms(() => left.push("went")));
+ck("a notice's Open, nothing typed: it goes at once", left.join() === "went" && !win.asking, left);
+left.length = 0;
+await act(() => form.onChange());
+ck("something typed: the windows cannot be closed for a new version", closeWindowsForFreshView(DEFAULT_CONFIG) === false);
+await act(() => leaveOpenForms(() => left.push("went")));
+ck("  ...a notice's Open asks the window's own question", left.length === 0 && win.asking, left);
+await act(() => win.keep());
+ck("  ...Keep: nothing goes", left.length === 0 && !win.asking, left);
+await act(() => leaveOpenForms(() => left.push("went")));
+await act(() => win.discard());
+ck("  ...Discard: the form closes, then it goes, asked once", left.join() === "form closed,went" && !win.asking, left);
+await render(h(Page, { open: false }));
+ck("  ...and the windows can be closed again", closeWindowsForFreshView(DEFAULT_CONFIG) === true);
+
 left.length = 0;
 const Alone = () => { close = useWindowLeave(); return null; };
 await render(h(Alone));
