@@ -1,3 +1,9 @@
+## 2.496.1149
+
+- **The bottom bar fits every screen.** On phones, foldables and tablets each tile is its icon with its value below, and
+  a long value such as "2 Unlocked" no longer pushes the last tiles off the edge. Laptops keep the names beside the icons.
+- **The highlight is around the icon only,** the same size on every tile, and the "!" no longer covers the icon.
+
 ## 2.496.1148
 
 - **Messages follow their new headers.** A message's title says its number and its state ("#419-P1, New"), and its last
