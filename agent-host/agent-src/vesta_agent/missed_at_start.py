@@ -103,18 +103,18 @@ def key(event_type: str, data: dict) -> str | None:
     return None
 
 
-def missed(reader, since: datetime, until: datetime, telegram: bool = True) -> list[Missed]:
-    """Everything handed over in (since, until], oldest first: the alerts, then (`telegram`) people's updates. Blocking:
-    run in a thread."""
-    found = alerts(reader, since, until) + (updates(reader, since, until) if telegram else [])
+def missed(reader, since: datetime, until: datetime, telegram: bool = True, open_rules: tuple = ()) -> list[Missed]:
+    """Everything handed over in (since, until], oldest first: the alerts, then (`telegram`) people's updates.
+    `open_rules`: the automations with an alert still open, read whenever they last ran. Blocking: run in a thread."""
+    found = alerts(reader, since, until, open_rules) + (updates(reader, since, until) if telegram else [])
     return sorted(found, key=lambda m: m.at)
 
 
-def alerts(reader, since: datetime, until: datetime) -> list[Missed]:
+def alerts(reader, since: datetime, until: datetime, open_rules: tuple = ()) -> list[Missed]:
     """Every handover an automation run fired in (since, until], its run's context beside its data (CONTEXT_KEY, as
     ha_events copies it: the villa's message of that run is the incident's)."""
     found: list[Missed] = []
-    for eid in ran_since(reader, since):
+    for eid in ran_since(reader, since, open_rules):
         try:
             found += _handovers(reader, eid, since, until)
         except Exception as e:  # noqa: BLE001 — one automation's runs unread (none kept) never hide the others' alerts
@@ -122,20 +122,30 @@ def alerts(reader, since: datetime, until: datetime) -> list[Missed]:
     return found
 
 
-def ran_since(reader, since: datetime) -> list[str]:
-    """The villa's automations that ran after `since`, by their own last run."""
+def ran_since(reader, since: datetime, open_rules: tuple = ()) -> list[str]:
+    """The villa's automations whose runs may have handed something over after `since`: started since then, still
+    running, or with an alert open (`open_rules`: its run may have begun long before, and ended since)."""
     ids = [e for e in reader.all_entity_ids(fresh=True) if e.startswith("automation.")]
-    last = {e: moment(((s or {}).get("attributes") or {}).get("last_triggered")) for e, s in reader.states(ids).items()}
-    return sorted(e for e, at in last.items() if at is not None and at > since)
+    found = []
+    for e, s in reader.states(ids).items():
+        attrs = (s or {}).get("attributes") or {}
+        last = moment(attrs.get("last_triggered"))
+        if last is not None and (last > since or attrs.get("current") or e in open_rules):
+            found.append(e)
+    return sorted(found)
 
 
 def _handovers(reader, eid: str, since: datetime, until: datetime) -> list[Missed]:
-    """Every handover automation `eid`'s runs of (since, until] fired."""
+    """Every handover automation `eid` fired in (since, until], each by its own moment.
+
+    ⚠️ NEVER BY ITS RUN'S START ALONE (architecture review, 2027-01-02): a run lasts as long as its problem. A door's that
+    began ten minutes before an update handed its all-clear over during it, and was left out: the alert stayed open."""
     found: list[Missed] = []
     listed = reader.tool("ha_get_automation_traces", {"automation_id": eid, "limit": RUNS_LISTED})
     for run in (listed.get("traces") if isinstance(listed, dict) else None) or []:
-        start = moment((run.get("timestamp") or {}).get("start"))
-        if start is None or not since < start <= until or not run.get("run_id"):
+        times = run.get("timestamp") or {}
+        start, end = moment(times.get("start")), moment(times.get("finish"))
+        if start is None or start > until or not run.get("run_id") or (end is not None and end <= since):
             continue
         detail = reader.tool("ha_get_automation_traces",
                              # every step's own variables: one that repeats the step before it is left out otherwise
@@ -148,9 +158,11 @@ def _handovers(reader, eid: str, since: datetime, until: datetime) -> list[Misse
             result = step.get("result") or {}
             sent += _sent(result, step.get("variables"))
             if result.get("event") == EVENT and isinstance(result.get("event_data"), dict):
-                last = Missed(start, EVENT, {**result["event_data"], **({CONTEXT_KEY: context} if context else {})}, sent)
+                at = max(start, moment(result["event_data"].get("timestamp")) or start)
+                last = Missed(at, EVENT, {**result["event_data"], **({CONTEXT_KEY: context} if context else {})}, sent)
                 sent = []
-                found.append(last)
+                if at > since:
+                    found.append(last)
         if last is not None:
             last.sent = last.sent + sent
     return found

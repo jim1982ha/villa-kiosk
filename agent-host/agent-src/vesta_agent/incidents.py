@@ -50,6 +50,10 @@ class Incidents:
         inc = self._get(iid)
         return bool(inc) and alert_watch.watching(inc, now)
 
+    def open_rules(self) -> set[str]:
+        """The automations with an alert still open."""
+        return {i["rule_id"] for i in self._store().incidents()}
+
     def runs(self, iid: int) -> int | None:
         """How many times it alerted in the last days (a "Back at …" step says it); None for no such incident."""
         store = self._store()

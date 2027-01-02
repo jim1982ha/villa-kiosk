@@ -61,7 +61,7 @@ def caught_up(tmp_path, before: list[dict], after: list[dict] = (), middle=lambd
     async def go():
         connected = asyncio.Event()
         connected.set()
-        return await v.catch_up(connected, (now - timedelta(minutes=5)).isoformat())
+        return await v.handovers.back(connected, (now - timedelta(minutes=5)).isoformat())
     assert asyncio.run(go()) == len([s for s in steps if "event" in s.get("result", {})])
     return v
 
@@ -119,6 +119,6 @@ def test_two_alerts_of_one_run_heard_live_keep_each_its_own_message(tmp_path):
 def test_a_message_sent_just_before_the_connection_came_back_is_found(tmp_path, monkeypatch, ago, found):
     now = datetime.now(timezone.utc)
     v = agent(tmp_path, now, [*sends((GROUP, 10), (FM, 11)), handed(now)])
-    v._listening_since = time.monotonic() - ago
+    v.handovers._listening_since = time.monotonic() - ago
     live(v, None, [])                                          # the alert heard, its message not
     assert (mine(v, 1) == {GROUP: 10, FM: 11}) is found

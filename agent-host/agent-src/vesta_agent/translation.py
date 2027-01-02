@@ -149,7 +149,7 @@ def _pack_names(pack, e: str) -> list:
 
 def incident_names(pack, entities, live: dict[str, str] | None = None) -> list[str]:
     """The names an incident's text may say of its own devices: first each entity's name as the villa's system gave it
-    when the alert arrived (`live`: its friendly name, app.Vesta.on_critical), then its name, its device's, its
+    when the alert arrived (`live`: its friendly name, alert_intake.py), then its name, its device's, its
     reading's and its room's as the knowledge pack has them.
 
     ⚠️ THE ALERT'S OWN NAMES FIRST (review, 2026-10-23): from the pack alone, an alert before the first nightly build —
@@ -188,7 +188,7 @@ _VILLA_NAMES: list = [None, (), None]
 
 def alert_names(reader, entities) -> dict[str, str]:
     """The friendly names the villa's system gives `entities` now ({entity: name}), read through the app's reader (a
-    blocking read: app.Vesta.on_critical runs it in a thread, within names_seconds())."""
+    blocking read: alert_intake.AlertIntake runs it in a thread, within names_seconds())."""
     ids = [e for e in entities if isinstance(e, str) and "." in e]
     if not ids:
         return {}

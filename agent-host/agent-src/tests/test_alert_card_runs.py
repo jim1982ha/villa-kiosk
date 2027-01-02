@@ -241,6 +241,42 @@ def test_a_lasting_repeat_after_not_a_problem_never_reaches_the_card_as_a_new_me
     assert agent.thread.shown(1)[FM_CHAT]["mid"] == 500 and len(agent.tg.sent) == sent
 
 
+def test_each_restart_of_the_villa_keeps_its_own_message_in_both_chats_after_not_a_problem(agent):
+    # owner, 2027-01-02 (#373): the 11:15 restart's message was deleted from the facility manager's chat
+    said = dict(blueprint="critical_system", rule_id="automation.critical_system_guard", priority="P1",
+                entities=["automation.example"], label="The villa's system restarted", summary="Restarted.\nLeft off: Example.")
+    def restarts(no, *mids):
+        for chat, mid in zip((GROUP, FM_CHAT), mids):
+            run(agent.on_ha_event("telegram_sent", {"chat_id": chat, "message_id": mid, "bot": BOT,
+                                                    CONTEXT_KEY: f"RUN-{no}-opened-None"}))
+        rule(agent, "opened", no, None, **said)
+    restarts(1, 500, 600)
+    run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:not_a_problem", "chat_id": GROUP,
+                                                "user_id": OWNER, "message": {"message_id": 500, "chat": {"id": GROUP}},
+                                                "bot": BOT}))
+    restarts(2, 501, 601)
+    shown = agent.thread.shown(2)                                        # an alert of its own, the first as it was
+    assert {c: shown[c]["mid"] for c in (GROUP, FM_CHAT)} == {GROUP: 501, FM_CHAT: 601}
+    assert not {(GROUP, 501), (FM_CHAT, 601)} & {tuple(d) for d in agent.tg.deleted}
+    assert all("(closed)" not in shown[c]["text"] and shown[c]["buttons"] for c in (GROUP, FM_CHAT)), shown
+
+
+def test_a_lasting_repeat_becomes_the_card_of_a_chat_whose_card_was_deleted(agent):
+    # owner, 2027-01-02 (#373): "Not a problem", the card deleted in the owner's chat, then the villa restarted: its
+    # message stayed there as it came, "New alert" and no number, while the facility manager's card said the line
+    rule(agent, "opened", 1, 500, priority="P1")
+    run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:not_a_problem", "chat_id": GROUP,
+                                                "user_id": OWNER, "message": {"message_id": 500, "chat": {"id": GROUP}},
+                                                "bot": BOT}))
+    sent = len(agent.tg.sent)
+    agent.tg.gone.add((GROUP, 500))
+    rule(agent, "opened", 2, 501, priority="P1")
+    shown = agent.thread.shown(1)[GROUP]
+    assert shown["mid"] == 501 and "(closed)" in shown["text"].split("\n")[0], shown
+    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Still there (?:on|at) {T}\.", bottom(shown["text"])), shown
+    assert (GROUP, 501) not in agent.tg.deleted and len(agent.tg.sent) == sent
+
+
 def test_not_a_problem_on_a_p2_reopens_its_card_when_it_becomes_a_p1(agent):
     # 2027-01-01: the facility manager closed a P2 "Not a problem", the same run rose to a P1: the card stayed closed,
     # struck through, without buttons. It opens again under its number, for the owner too, rung once

@@ -7,7 +7,7 @@
 .autos .skill-name .chip { padding: 1px 8px; }
 @media (max-width: 760px) { .autos .auto-list { max-height: none; } }
 @media (min-width: 761px) { .autos .skills-side { position: sticky; top: 12px; } }
-.autos .auto-say { font-size: var(--text-base); line-height: 1.95; margin: 2px 0 14px; max-width: 62ch; text-wrap: pretty; }
+.autos .auto-say { font-size: var(--text-base); line-height: 1.95; margin: 2px 0 14px; } /* the whole width, then a second line (owner, 2027-01-02) */
 .autos .auto-say button.setting { display: inline; border: 0; font: inherit; font-weight: 600; padding: 1px 8px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink);
   cursor: pointer; text-decoration: underline dotted; text-underline-offset: 4px; overflow-wrap: anywhere; text-align: left; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .autos .auto-say button.setting:hover, .autos .auto-say button.setting:focus-visible { background: var(--accent); color: var(--text-on-accent); }

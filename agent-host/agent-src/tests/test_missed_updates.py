@@ -61,7 +61,7 @@ def catch_up(v, last_heard: datetime | None) -> int:
     async def go():
         connected = asyncio.Event()
         connected.set()
-        return await v.catch_up(connected, last_heard.isoformat() if last_heard else None)
+        return await v.handovers.back(connected, last_heard.isoformat() if last_heard else None)
     return asyncio.run(go())
 
 

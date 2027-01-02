@@ -1,3 +1,20 @@
+## 0.12.633
+
+- **The sentence that describes an automation uses the full width of its card.** On the Automations page it broke onto a
+  second line with room to spare. It now does so only when the card is full.
+- **Every graph of the Automations page shows its values on the left,** in round figures with their unit.
+- **The "Comparison" tab is now called "Per blueprint".**
+- **An alert no longer stays open when its problem ended during a restart of VESTA Agent.** If a door was locked while
+  VESTA Agent was restarting, the villa's all-clear could be missed and the alert stayed open. Such an alert is now
+  closed when VESTA Agent is back.
+- **An alert already over is no longer left open after a restart.** When the problem ended while VESTA Agent was still
+  reading what it had missed, the alert was opened afterwards and nothing closed it. It is now closed right away.
+- **A message about an alert you closed with "Not a problem" no longer stays in a chat as "New alert".** If you had
+  deleted the alert's message in a chat, the next message from the villa's system stayed there without a number. It now
+  becomes the alert's message: struck, with "Not a problem" and "Still there".
+- **A restart of the villa's system is a new alert, even after "Not a problem" on the one before.** It has its own
+  number, and its message stays in every chat. Before, its message was deleted from a chat as a repeat.
+
 ## 0.12.632
 
 - **Everything listed under 0.12.631 below reaches the villa with this version.** 0.12.631 was stopped by a release check

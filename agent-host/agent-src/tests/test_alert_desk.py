@@ -1511,6 +1511,16 @@ def test_a_second_restart_of_the_villas_system_is_never_a_blink(store):
     assert store.incident(iid)["count"] == 2
 
 
+@pytest.mark.parametrize("hours", [3, 60])
+def test_not_a_problem_on_a_restart_never_hides_the_next_one(store, hours):
+    # owner, 2027-01-02 (#373): answered at 03:04, restarted again at 11:15: the second was recorded in silence
+    said = dict(blueprint="critical_system", rule="automation.critical_system_guard", entities=("automation.example",))
+    first = desk.intake(store, event(started=1, **said), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    desk.reply(store, first, "not_a_problem", "owner", T0 + timedelta(minutes=5), name="Owner")
+    again = desk.intake(store, event(started=2, **said), T0 + timedelta(hours=hours), occupancy_reader=lambda: "occupied")
+    assert again["decision"] in ("reopened", "new") and not store.incident(again["incident_id"])["closed_at"]
+
+
 def test_an_end_naming_every_sensor_ends_the_not_a_problem_too(store):
     # review, 2026-12-31: #1 (two sensors) closed "Not a problem", #2 (one of them) open; the end of both closed #2 and
     # left #1's "Not a problem" in force: the next leak of both was recorded in silence

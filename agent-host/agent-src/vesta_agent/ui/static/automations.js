@@ -289,13 +289,20 @@ function path(rows, x, y) {
 }
 // the readings of these sensors, asked once and kept until the page is read again
 const readingsOf = (ids) => (READINGS[ids.join()] ??= agent("readings", { ids }).catch((e) => ({ ok: false, error: reasons(e)[0] })));
+// the Y axis: round values from under the lowest to over the highest, each with its unit (owner, 2027-01-02: on every chart)
+function axisOf(lo, hi, unit) {
+  const raw = (hi - lo) / 4 || 1, ten = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find((m) => m * ten >= raw * .999) * ten;
+  const from = Math.floor(lo / step + 1e-9), to = Math.ceil(hi / step - 1e-9), digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  const ticks = Array.from({ length: to - from + 1 }, (_, i) => (from + i) * step), labels = ticks.map((v) => `${v.toFixed(digits)}${unit}`);
+  return { ticks, labels, dom: [ticks[0], ticks.at(-1)], width: Math.max(...labels.map((l) => l.length)) * 8.8 + 10 };
+}
 function chart(a, refreshField) {
   const c = CHART[a.b]?.(a); if (!c) return null;
   const ids = c.ids.filter((id) => ents[id] && !ents[id].miss); if (!ids.length) return null;
   let R0 = null;
   const box = h("div", { class: "chart" }), facts = h("div"), H = 230, u = glue(unitOf(a, c.k)), T = 14, B = 24;
   const keys = h("div", { class: "keys" }, ids.map((id, i) => h("span", {}, h("i", { class: `s${i % 3}` }), shortNames(a, id))));
-  let dom = null;
+  let axis = null;
   const draw = () => {
     if (!R0) return;
     const c2 = CHART[a.b](a), W = Math.max(280, box.clientWidth || 600), R = 78, lim = +val(a, c.k), two = c2.two ? +val(a, c2.two) : null;
@@ -303,11 +310,11 @@ function chart(a, refreshField) {
     let low = Infinity, high = -Infinity; ids.forEach((id) => rows(id).forEach(([, v]) => { if (v !== null) { low = Math.min(low, v); high = Math.max(high, v); } }));
     if (low === Infinity) return fill(box, none("No Records Available", "p"));
     const lo0 = Math.min(low, lim, two ?? lim), hi0 = Math.max(high, lim, two ?? lim), pad = (hi0 - lo0) * .08 || 1;
-    dom = drag && dom ? dom : [lo0 >= 0 ? Math.max(0, lo0 - pad) : lo0 - pad, hi0 + pad];
-    const [lo, hi] = dom, x = (t) => (Math.min(1, (Math.min(t, R0.end) - R0.start) / (R0.end - R0.start))) * (W - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    axis = drag && axis ? axis : axisOf(lo0 >= 0 ? Math.max(0, lo0 - pad) : lo0 - pad, hi0 + pad, u);
+    const L = axis.width, [lo, hi] = axis.dom, x = (t) => L + (Math.min(1, (Math.min(t, R0.end) - R0.start) / (R0.end - R0.start))) * (W - R - L), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
     const hits = ids.map((id) => times(c2, lim, rows(id), R0.end)), clock = (t) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: D.zone }).format(new Date(t));
     const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Last ${D.hours} hours, limit ${lim}${u}` });
-    for (let j = 0; j < 4; j++) s.append(svg("line", { class: "grid-line", x1: 0, x2: W - R, y1: T + j * (H - T - B) / 3, y2: T + j * (H - T - B) / 3 }));
+    axis.ticks.forEach((v, j) => s.append(svg("line", { class: "grid-line", x1: L, x2: W - R, y1: y(v), y2: y(v) }), svg("text", { class: "y-axis", x: L - 8, y: y(v) + 4, "text-anchor": "end" }, axis.labels[j])));
     hits.forEach((hs) => hs.forEach(([f, t]) => s.append(svg("rect", { class: "hit", x: x(f), y: T, width: Math.max(3, x(t) - x(f)), height: H - T - B }))));
     ids.forEach((id, i) => s.append(svg("path", { class: `line s${i % 3}`, d: path(rows(id), x, y) })));
     const marks = W < 480 ? 3 : 5; for (let j = 0; j < marks; j++) { const i = R0.start + j * (R0.end - R0.start) / (marks - 1); s.append(svg("text", { x: x(i), y: H - 6, "text-anchor": j === 0 ? "start" : j === marks - 1 ? "end" : "middle" }, clock(i))); }
@@ -319,7 +326,7 @@ function chart(a, refreshField) {
         const up = () => { drag = null; removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); draw(); };
         addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up); });
       g.addEventListener("keydown", (e) => { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); write(a, k, String(nextNumber(v, d))); draw(); refreshField(k); box.querySelectorAll(".grip")[cls ? 1 : 0]?.focus(); } });
-      s.append(svg("line", { class: `limit ${cls}`, x1: 0, x2: W - R + 4, y1: yy, y2: yy }), g);
+      s.append(svg("line", { class: `limit ${cls}`, x1: L, x2: W - R + 4, y1: yy, y2: yy }), g);
     };
     limit(c.k, lim, ""); if (two !== null) limit(c2.two, two, "two");
     fill(box, s);
@@ -507,12 +514,12 @@ function side() {
       paged(["Automation", ...keys.map((k) => bps[bpSel][k].n)], l.map((a) => [{ cls: "words", v: h("div", {}, h("button", { type: "button", class: "name-link", onclick: () => open(a.id) }, a.n), a.on ? null : chip("Inactive", "gray"), h("div", { class: "muted small" }, say(a, devKey(a) || keys[0]))) }, ...keys.map((k) => cellOf(a, k))]), 12, { cls: "side" }));
   };
   again();
-  return card("Comparison", "Automations of the selected blueprint. Values can be edited in the table.", box);
+  return card("Per blueprint", "Automations of the selected blueprint. Values can be edited in the table.", box);
 }
 
 const ABOUT = tip("Automations identified by ", h("b", {}, "[package]"), " in their name in the villa's system. Changes are saved to the package file; blueprints are not modified. Other automations and the activation status are maintained in the villa's system.");
 function draw() {
-  const t = tabbed("automations", [["one", "Record View", null, one], ["side", "Comparison", null, side]]);
+  const t = tabbed("automations", [["one", "Record View", null, one], ["side", "Per blueprint", null, side]]);
   const unread = D.unread?.length ? note("warn", "Blueprint Not Available", h("p", {}, `Automations not displayed. Blueprint: ${D.unread.join(", ")}.`)) : null;
   fill($view, h("div", { class: "autos" }, h("div", { class: "card-title" }, h("h2", {}, counted("Automations", autos.length), infoButton("Automations", ABOUT))), unread, said(), t.bar, t.body)); bar();
   if (SAID) scrollTo(0, 0);

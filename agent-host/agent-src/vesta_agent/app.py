@@ -32,7 +32,7 @@ import sys
 import threading
 import time
 import dataclasses
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from . import button_data, intake, press, requests_box, script_run, script_user, tablet, tool_access, usage_log
@@ -78,15 +78,14 @@ from .ai_outage import AiOutage
 from .kiosk_saves import SavesRefused
 from .standstill import Standstill
 from .alert_intake import AlertIntake
+from .handover import Handovers
 from .routing import Origin
 from .scheduler import Scheduler, every as scheduler_every
 from .command_offers import CommandOffers
 from .command_request import Request, Requests
-from vesta_shared.alert_watch import all_clear
 from vesta_shared.limits import limit
 from vesta_shared.messaging import SIREN_TITLE
 from vesta_shared.press_words import press_answer
-from vesta_shared.timeutil import moment
 from .fault_offers import FaultOffers
 from .skills import SEEDED, Skills, script_env
 from .state import State
@@ -98,8 +97,6 @@ from .notice import Notices
 
 log = logging.getLogger("vesta")
 
-#: How often one alert is handled again when its handling did not end (unfinished_alerts)
-ALERT_TRIES = 3
 
 
 class Stopped(dict):
@@ -325,13 +322,16 @@ class Vesta:
                            turns=self.turns, safe=self._safe)
         # a command skill a reply names, offered as a button and run as if typed (command_offers.py)
         self.command_offers = CommandOffers(self.state, self.skills, self.gate, self.handle_message, self.delivery)
+        self.handovers = Handovers(state=self.state, intake=self.intake, reader=lambda: self.reader,
+                                   open_rules=self.incidents.open_rules, handle=self._handle_critical,
+                                   other=self._missed_update, safe=self._safe)
         self.turn_reply = TurnReply(jobs=self.jobs, state=self.state, fault_offers=self.fault_offers,
                                     approvals=self.approvals, command_offers=self.command_offers)
         self.bot_username: str | None = None
         self._locks: dict[int, asyncio.Lock] = {}
         # how often housekeeping reads the Kiosk's faults and the villa's lists of who gets the messages: every
         # KIOSK_EVERY_S, the first at once (cadence.Every: a 0.0 start waited 5 minutes on a machine up for less)
-        self._unfinished: asyncio.Task | None = None       # unfinished_alerts running now
+        self._unfinished: asyncio.Task | None = None       # handovers.unfinished running now
         self.kiosk_faults_every, self.recipients_every = Every(KIOSK_EVERY_S), Every(KIOSK_EVERY_S)
         self._recipients_lock = threading.Lock()
         self._records = None              # the wake's read of the Kiosk's faults: running, and pressed again since
@@ -530,7 +530,7 @@ class Vesta:
                            origin: Origin | None = None, decided=None, told=None) -> dict:
         """One run of a skill's script and its result carried out, one at a time per skill, in the order they came.
 
-        ⚠️ EVERY WAY IN WAITS ITS TURN (architecture review, 2026-12-17): on_critical made the villa's handovers wait for
+        ⚠️ EVERY WAY IN WAITS ITS TURN (architecture review, 2026-12-17): the handovers' turn made the villa's handovers wait for
         each other (#326/#327), but a press (alert_buttons, the on_reply hook) and the 5-minute tick still ran the same
         alert desk at the same moment as a handover, each reading the store before the other wrote it.
 
@@ -734,8 +734,7 @@ class Vesta:
             # change the socket missed)
             return await asyncio.to_thread(self.read_recipients)
         if event_type == "vesta_critical_event":
-            await self._safe(self._sent_before_listening(data))
-            return await self.on_critical(data)
+            return await self.handovers.heard(data)
         if event_type == "vesta_message":
             # the villa's own message, in each chat's language afterwards (owner, 2026-10-24); never awaited by the villa
             # beside the socket, never inside it: its telegram_sent may still be on the way
@@ -760,89 +759,8 @@ class Vesta:
             return await self.handle_callback(data)
         return await self.handle_message(event_type, data)
 
-    async def _sent_before_listening(self, event: dict) -> None:
-        """An alert heard live within a minute of a connection coming back, its message not: the villa sent it just
-        before, so its number is read from the run (the gap the catch-up does not see: the alert itself was heard)."""
-        ctx, since = event.get(CONTEXT_KEY), getattr(self, "_listening_since", None)
-        if not ctx or since is None or time.monotonic() - since > 60 or self.state.ha_sent(str(ctx)):
-            return
-        for chat, mid in await asyncio.to_thread(missed_at_start.run_sent, self.reader, event, datetime.now(timezone.utc)):
-            self.state.note_ha_sent(str(ctx), chat, mid)
-
-    async def on_critical(self, event: dict) -> None:
-        """One handover at a time, in the order they came.
-
-        ⚠️ TWO STEPS OF ONE VISIT 55 MS APART (owner, 2026-12-16, #326 and #327): the entrance unlocked then locked again,
-        the villa handed both over at once; each event is its own task (ha_events), so two alert desks ran together,
-        neither found the other's alert and each opened one, for one visit and one Telegram card."""
-        async with self._critical_turn():
-            await self._on_critical(event)
-
-    def _critical_turn(self) -> asyncio.Lock:
-        loop = asyncio.get_running_loop()
-        if getattr(self, "_critical_loop", None) is not loop:      # a lock belongs to one loop (tests run several)
-            self._critical_loop, self._critical_lock = loop, asyncio.Lock()
-        return self._critical_lock
-
-    async def _on_critical(self, event: dict) -> None:
-        # taken in once, its visit and its devices' names read as the villa has them now (alert_intake.py)
-        if not await self.intake.take(event):
-            return
-        await self._safe(self._in_order(event))
-        await self._handle_critical(event)
-        self._over(event)
-
-    async def unfinished_alerts(self) -> int:
-        """Every alert taken in whose handling did not end (a stop in the middle, a script that failed): handled again
-        (_again). At the start and every 5 minutes, beside the other work. How many."""
-        n = 0
-        for key in self.state.alerts_unfinished():
-            async with self._critical_turn():
-                if (row := self.state.alerts_unfinished().get(key)) is not None:
-                    await self._in_order(row["event"])
-                n += await self._again(key)
-        return n
-
-    async def _again(self, key: str, counts: bool = True) -> bool:
-        """Unfinished alert `key` handled again, inside the villa's turn (_critical_turn): ALERT_TRIES times at most, then
-        given up with a word in the log; one older than the catch-up looks back is left. Whether it was. `counts`: a try
-        made for a newer event of its run (_in_order) is not counted: several within seconds would use them all up."""
-        row = self.state.alerts_unfinished().get(key)      # handled meanwhile: nothing left to do
-        if row is None:
-            return False
-        event, tries = row["event"], int(row.get("tries") or 0) + int(counts)
-        at = moment(event.get("timestamp"))
-        old = at is not None and datetime.now(timezone.utc) - at > timedelta(hours=missed_at_start.catch_up_hours())
-        if tries > ALERT_TRIES or old:
-            log.warning("Alert not handled, given up (%s): %s", "too old" if old else f"{ALERT_TRIES} tries",
-                        event.get("label") or event.get("rule_id"))
-            self.state.alert_done(key)
-            return False
-        self.state.alert_begun(key, event, tries, row.get("decided"))
-        self.state.alert_seen(key)                         # the catch-up never takes it in a second time
-        log.info("Alert whose handling did not end, handled again: %s", event.get("label") or event.get("rule_id"))
-        await self.intake.read(event)
-        await self._handle_critical(event)
-        self._over(event)
-        return True
-
-    def _over(self, event: dict) -> None:
-        """`event` handled, an all-clear: an alert of its run whose handling still fails is dropped."""
-        if event.get("incident_id") and all_clear(event) and self.intake.key(event) not in self.state.alerts_unfinished():
-            for key, row in self.state.alerts_unfinished().items():
-                if row["event"].get("incident_id") == event["incident_id"]:
-                    self.state.alert_done(key)
-
-    async def _in_order(self, event: dict) -> None:
-        """What came before `event` of the same run and is unfinished, handled first. ⚠️ NEVER AN ALERT AFTER ITS OWN
-        ALL-CLEAR (review, 2026-12-31): handled again after it, it opened an alert for a problem already over."""
-        run, at = event.get("incident_id"), moment(event.get("timestamp"))
-        for key, row in self.state.alerts_unfinished().items() if run and at else ():
-            before = moment(row["event"].get("timestamp"))
-            if row["event"].get("incident_id") == run and before is not None and before < at:
-                await self._again(key, counts=False)
-
-    async def _handle_critical(self, event: dict) -> None:
+    async def _handle_critical(self, event: dict, decided: dict, keep, told) -> bool:
+        """What the skills do of one alert, in its turn (handover.Handovers); whether it ended."""
         name = f"events/{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}.json"
         path = os.path.join(self.s.out_dir, name)
         # never through a link: out/events is the script user's folder too (script_user.open_inside)
@@ -850,42 +768,33 @@ class Vesta:
         log.info("Alert received: %s — %s (%s)", event.get("phase") or "?", event.get("label") or event.get("rule_id"),
                  event.get("blueprint") or "no blueprint")
         handled, ended = False, True
-        done: set[str] = set()                                # the skills whose decision was told (run_code_job `told`)
-        key = self.intake.key(event)
-        row = self.state.alerts_unfinished().get(key) if key else None
-        decided = dict((row or {}).get("decided") or {})
-        for sk, cmd in self.skills.handlers("critical_event"):
+        skills = self.skills.handlers("critical_event")
+        left = {sk.name for sk, cmd in skills if cmd}        # the skills whose decision is still to be told
+
+        def one_told(name: str) -> None:
+            left.discard(name)
+            if not left:
+                told()
+        for sk, cmd in skills:
             if cmd:
                 handled = True
                 if sk.name in decided:
                     await self._carry_again(sk, decided[sk.name], event.get("phase") or "opened",
-                                            told=lambda name=sk.name: self._told(key, done, name))
+                                            told=lambda name=sk.name: one_told(name))
                     continue
-
-                def keep(res: dict, name: str = sk.name) -> None:
-                    if row is not None:
-                        decided[name] = res
-                        self.state.alert_begun(key, event, int(row.get("tries") or 0), decided)
                 res = await self.run_code_job(sk, cmd, limit(
                     "alerts.hook_timeout_s", 300, unit="seconds", group="run", lo=30, hi=3600,
                     says="Maximum processing time of a skill per alert.",
                     reached="Processing stops and is recorded as failed; the original alert has already been sent.",
-                    told="person"), {"event": path}, decided=keep,
-                    told=lambda name=sk.name: self._told(key, done, name))
+                    told="person"), {"event": path}, decided=lambda res, name=sk.name: keep(name, res),
+                    told=lambda name=sk.name: one_told(name))
                 ended = ended and not isinstance(res, Stopped)
                 log.info("Alert handled by %s: %s%s", sk.name, res.get("decision") or "no decision",
                          f", incident #{res['incident_id']}" if res.get("incident_id") else "")
         if not handled:
             log.warning("Alert received but no skill handles critical events (alert-desk deleted?)")
-        if ended and key:
-            self.state.alert_done(key)
         self.state.log("critical_event", {"rule": event.get("rule_id"), "phase": event.get("phase"), "handled": handled})
-
-    def _told(self, key: str | None, done: set, name: str) -> None:
-        """Skill `name` told what it decided of alert `key`: handled to its end once every skill that handles it did."""
-        done.add(name)
-        if key and done >= {sk.name for sk, cmd in self.skills.handlers("critical_event") if cmd}:
-            self.state.alert_done(key)
+        return ended
 
     async def _carry_again(self, skill, res: dict, phase: str, told) -> None:
         """What `skill` decided of an alert before the agent stopped, carried out now; nothing when the alert it told of
@@ -901,45 +810,13 @@ class Vesta:
             told()
         await self._safe(self.outcome.finish(later))
 
-    async def catch_up(self, connected: asyncio.Event, last_heard: str | None) -> int:
-        """Once the villa is heard again: every alert handed over and every Telegram update people sent while the agent
-        was not listening, taken in in time order (missed_at_start.py) through the socket's own handlers. A press or a
-        message older than telegram.catch_up_minutes is not acted on: the person is told (_too_late). How many."""
-        await connected.wait()
-        self._listening_since = time.monotonic()
-        now = datetime.now(timezone.utc)
-        span = missed_at_start.window(last_heard, now)
-        # ⚠️ NOT AT THE FIRST START OF AN ENGINE THAT RECORDS THEM (round 9): the engine before kept no record of the updates
-        # it took in live, so the minute before its stop would be answered a second time
-        telegram = self.state.updates_recorded(now)
-        if span is None:
-            return 0
-        # ⚠️ ASKED AGAIN UNTIL IT ANSWERS (review, 2026-12-31): right after a restart of the villa's system its history is
-        # often not ready; one failed read lost every alert of that gap for good
-        for wait in (*missed_at_start.READ_AGAIN_S, None):
-            try:
-                found = await asyncio.to_thread(missed_at_start.missed, self.reader, *span, telegram)
-                break
-            except Exception as e:  # noqa: BLE001
-                if wait is None:
-                    raise
-                log.info("What was missed could not be read (%s): again in %d s", type(e).__name__, wait)
-                await asyncio.sleep(wait)
-                await connected.wait()
-        now = datetime.now(timezone.utc)
-        late = timedelta(minutes=missed_at_start.catch_up_minutes())
-        for m in found:
-            if m.event_type == missed_at_start.EVENT:
-                log.info("Alert handed over while the agent was not listening: %s", m.data.get("label") or m.data.get("rule_id"))
-                if m.sent and m.data.get(CONTEXT_KEY):         # none in the trace: what was heard live stays
-                    self.state.set_ha_sent(str(m.data[CONTEXT_KEY]), m.sent)
-                await self.on_critical(m.data)
-            elif now - m.at > late:
-                await self._too_late(m)
-            else:
-                log.info("Telegram %s sent while the agent was not listening, taken up now", m.event_type)
-                await self._safe(self.on_ha_event(m.event_type, m.data))
-        return len(found)
+    async def _missed_update(self, m: "missed_at_start.Missed", late: bool) -> None:
+        """A Telegram update people sent while the agent was not listening, through the connection's own handler. A press or
+        a message older than telegram.catch_up_minutes (`late`) is not acted on: the person is told (_too_late)."""
+        if late:
+            return await self._too_late(m)
+        log.info("Telegram %s sent while the agent was not listening, taken up now", m.event_type)
+        await self._safe(self.on_ha_event(m.event_type, m.data))
 
     async def _too_late(self, m: "missed_at_start.Missed") -> None:
         """A press or a question older than telegram.catch_up_minutes, sent while the agent was restarting: one line, in
@@ -1382,7 +1259,7 @@ class Vesta:
             await self._safe(asyncio.to_thread(self.read_recipients))
             await self._safe(self.tell_villa_values())
             if self._unfinished is None or self._unfinished.done():     # beside the rest: one may take minutes
-                self._unfinished = asyncio.create_task(self._safe(self.unfinished_alerts()))
+                self._unfinished = asyncio.create_task(self._safe(self.handovers.unfinished()))
         # a request for approval nobody answered says so, in every chat, and loses its buttons (approvals.py)
         await self._safe(self.approvals.expire())
         # a copy Telegram did not take the last change of (a network blip): tried again (incident_thread.py)
@@ -1559,9 +1436,9 @@ class Vesta:
         if self.s.ha_url and self.s.ha_token:
             events = HaEvents(self.s.ha_url, self.s.ha_token, self.on_ha_event, self.beat, headers=self.cf_headers,
                               watch=tuple(villa_recipients.HELPERS.values()),
-                              back=lambda since: self._safe(self.catch_up(events.connected, since.isoformat())))
+                              back=lambda since: self._safe(self.handovers.back(events.connected, since.isoformat())))
             tasks.append(asyncio.create_task(events.run(stop)))
-            tasks.append(asyncio.create_task(self._safe(self.catch_up(events.connected, last_heard))))
+            tasks.append(asyncio.create_task(self._safe(self.handovers.back(events.connected, last_heard))))
         if self.kiosk.enabled:
             tasks.append(asyncio.create_task(self.kiosk.heartbeats(stop, cadence=self.kiosk_cadence,
                                                                    answered=self.kiosk_answered,

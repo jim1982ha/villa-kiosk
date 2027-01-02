@@ -1934,6 +1934,17 @@ anything, and rewrite the rules that bind it; an imported skill naming `every_5_
   schedule). ha-mcp names only what is made on screen: helpers whose state says all are read from it (HELPERS_BY_STATE),
   a schedule's hours from its file. A new kind kept in files is a key here, never a second reader.
 
+## The villa's alerts handed over: one owner (architecture review, 2027-01-02)
+
+- **`vesta_agent/handover.py` (`Handovers`).** Each alert once, in the villa's order, with the villa's own messages, handled
+  to its end. Three ways in: `heard` (live), `back` (connected, or again), `unfinished` (every 5 minutes); the turn, the tries, the
+  stored keys (`alertseen:`, `alertopen:`, `hasent:`) are its own. `app._handle_critical` only runs the skills.
+  `missed_at_start.py` stays the reader of the villa's traces, `alert_intake.py` what makes one alert ready.
+- A handover counts by its OWN moment, never its run's start: a run lasts as long as its problem. The runs read are those
+  started since, still going (`current`), or of an automation with an alert open (`Incidents.open_rules`).
+- An all-clear heard live during a catch-up is kept until it ends: an older alert of its run taken in after it is closed by it.
+- Left as it is: an alert the villa says is over while the agent starts is still told, then closed, as one missed whole.
+
 ## The Automations tab: the villa's package automations, their settings changed in the file (owner, 2027-01-02)
 
 - `vesta_agent/package_automations.py` reads every automation built on a blueprint in `packages/*.yaml`, checks a value

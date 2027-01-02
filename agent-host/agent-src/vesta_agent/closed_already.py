@@ -117,13 +117,13 @@ class ClosedAlready:
         (its step, recorded where it was told)."""
         holds = [(c, m) for c, m in found if self.thread.holds(iid, c, m)]
         words, words_in = self._words(h)
-        told: list[int] = []
-        if happened(h) == LASTING and words:
+        lasting = happened(h) == LASTING and bool(words)
+        if lasting:
             await self.thread.after_close(iid, words, words_in, only={c for c, _m in holds})
-            told = [c for c, _m in holds]
-        for chat, mid in holds:
-            await self.thread.leaves_card(iid, chat, mid)
-        return [(c, m) for c, m in found if (c, m) not in holds], told
+        # ⚠️ A CARD FOUND GONE WHILE IT WAS TOLD HOLDS NOTHING (owner, 2027-01-02, #373): his group's card had been deleted
+        # there; the restart's message was neither removed nor taken over, and read "New alert", no number, for good
+        stays = [(c, m) for c, m in holds if await self.thread.leaves_card(iid, c, m)]
+        return [x for x in found if x not in stays], [c for c, _m in stays] if lasting else []
 
     def stands(self, iid: int, chat: int) -> tuple[str, dict | None] | None:
         """The line a chat holding no card of `iid` takes the villa's message over with: the one every other copy shows

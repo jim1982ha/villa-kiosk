@@ -599,7 +599,7 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
     # every door asks): no longer a villa helper no screen showed. Only a NEW alert is held: one already open carries on
     # as before (its promise)
     h = W.hear(store, ev, now, opens=lambda: takes_up(sev), blinks=lambda inc: blinks(inc, ev, now, sev, route),
-               sev=sev)
+               sev=sev, news=not route.get("blinks", True))
     if h.verdict == W.LASTING:
         return still_lasting(store, h.incident, ev, now, out, params)
     if h.verdict == W.HELD_OFF:

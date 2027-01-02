@@ -733,7 +733,7 @@ class State:
                      says="Retention period of original alert messages for assignment of the alert history.",
                      reached="The history of earlier alerts is sent as a new message.", told="")
 
-    # The villa's handovers taken in (app.on_critical), by their own `incident_id` and phase: one taken in live is never
+    # The villa's handovers taken in (handover.Handovers), by their own `incident_id` and phase: one taken in live is never
     # taken in again by the catch-up at start (missed_at_start.py). Kept the villa messages' hours, as their messages are.
     def alert_known(self, key: str) -> bool:
         """Whether this handover was taken in already."""
@@ -755,7 +755,7 @@ class State:
         return False
 
     # An alert taken in and not handled to its end yet: kept whole, so a stop in the middle, or a handling that failed,
-    # is taken up again (app.unfinished_alerts). ⚠️ SEEN IS NOT DONE (owner, 2026-12-31): marked as taken in before the
+    # is taken up again (Handovers.unfinished). ⚠️ SEEN IS NOT DONE (owner, 2026-12-31): marked as taken in before the
     # alert desk ran, one whose handling was cut by a restart was skipped by the catch-up and never got its number.
     # `decided`: what each skill's script decided of it ({skill: result}), kept before it is carried out: handled again,
     # the decision is carried out, never made a second time (the desk would read the alert as a blink of itself)
@@ -788,7 +788,7 @@ class State:
 
     def updates_recorded(self, now: datetime | None = None) -> bool:
         """Whether an earlier start of this engine already recorded the updates it took in (update_seen); it counts as
-        recording from now. The catch-up reads the Telegram updates of a stop only then (app.Vesta.catch_up)."""
+        recording from now. The catch-up reads the Telegram updates of a stop only then (handover.Handovers.back)."""
         if self.get("updates:recorded_since") is not None:
             return True
         self.put("updates:recorded_since", (now or utcnow()).isoformat())

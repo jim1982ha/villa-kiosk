@@ -76,7 +76,7 @@ class FakeHA:
         if args.get("run_id"):
             run = next((r for r in runs if r["run_id"] == args["run_id"]), None)
             return {"action_trace": run["actions"]} if run else {}
-        return {"traces": [{"run_id": r["run_id"], "timestamp": {"start": r["start"]}} for r in runs]}
+        return {"traces": [{"run_id": r["run_id"], "timestamp": {"start": r["start"], "finish": r.get("finish")}} for r in runs]}
 
     def voice_pipeline(self) -> dict | None:
         return dict(self.pipeline) if self.pipeline else None

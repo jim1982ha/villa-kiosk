@@ -16,6 +16,10 @@ _Avoid_: rules (taken by the VESTA rules), heuristics, knowledge base
 A Home Assistant automation built on one of the VESTA blueprints, which raises a critical alert.
 _Avoid_: alarm, guard
 
+**Handover**:
+What a VESTA rule gives the agent of one alert at one moment: its start, a repeat or its end. Taken in once, in the order the villa gave them, whether the agent was listening or not.
+_Avoid_: event, notification
+
 **Figure**:
 A number in a report computed by a skill's script from Home Assistant or the agent's records, the same every time for the same period.
 _Avoid_: stat, metric, KPI
