@@ -28,7 +28,9 @@ WRITE_TOOLS = {"ha_call_service", "ha_call_event"}
 #: ⚠️ THE ONE WRITE OF A FILE OF THE VILLA'S SYSTEM (owner, 2027-01-02, decision 1 of the Automations tab): the
 #: `automation` part of a package file replaced, on a person's Save there. Only the client vesta_agent.package_automations
 #: is given (McpClient packages=True) may ask it; the AI, a skill's script, a job and the executor never can.
-PAGE_TOOLS = {"ha_config_set_yaml"}
+#: ha_remove_entity: the name the villa's system keeps, unavailable, of an automation deleted there; one automation at a time.
+PAGE_TOOLS = {"ha_config_set_yaml", "ha_remove_entity"}
+AUTOMATION = re.compile(r"automation\.[a-z0-9_]+")
 PACKAGE_FILE = re.compile(r"^packages/[A-Za-z0-9_-]+\.yaml$")
 #: A tool that can also write, allowed for its READ actions only, refused for every other one: {tool: (the argument
 #: that names the action, the values that only read)}. ha_manage_blueprints `get`: what an automation built from a
@@ -49,7 +51,8 @@ ARG_VALUES: dict[str, dict[str, set]] = {"ha_get_logs": {"source": {"logbook", "
                                          "ha_config_get_yaml": {"yaml_path": PACKAGE_KEYS, "file": {"packages/*.yaml"}}}
 #: Arguments that must be said: left out, ha_config_get_yaml reads the main configuration file.
 ARG_REQUIRED: dict[str, set] = {"ha_config_get_yaml": {"yaml_path", "file"},
-                                "ha_config_set_yaml": {"yaml_path", "file", "action", "content"}}
+                                "ha_config_set_yaml": {"yaml_path", "file", "action", "content"},
+                                "ha_remove_entity": {"entity_id"}}
 #: Arguments never sent (ha_get_logs `slug`: another app's log).
 ARG_FORBIDDEN: dict[str, set] = {"ha_get_logs": {"slug"}}
 #: The only arguments a tool may be sent, whoever asks.
@@ -59,7 +62,8 @@ ARG_FORBIDDEN: dict[str, set] = {"ha_get_logs": {"slug"}}
 ARG_ONLY: dict[str, set] = {"ha_get_integration": {"entry_id", "query", "exact_match", "limit", "offset"},
                             "ha_config_get_yaml": {"yaml_path", "file", "include_content", "include_parsed"},
                             "ha_config_set_yaml": {"yaml_path", "file", "action", "content", "confirm_token",
-                                                   "MandatoryBPS"}}
+                                                   "MandatoryBPS"},
+                            "ha_remove_entity": {"entity_id"}}
 #: What of a tool's answer is handed on: for each list or record of it (`entry`, `entries`), only these fields. An
 #: integration's entry answers its options even when not asked for them.
 _INTEGRATION_KEPT = {"entry_id", "domain", "title", "state", "reason", "error_reason_translation_key", "disabled_by",
@@ -154,8 +158,10 @@ def refused(name: str, args: dict | None, known: set | None = None, reads=None) 
         return f"{name} refused: say its {', '.join(missing)}."
     if why := logbook_too_wide(name, args):
         return why
-    if name in PAGE_TOOLS and not PACKAGE_FILE.match(str(args["file"])):
+    if name == "ha_config_set_yaml" and not PACKAGE_FILE.match(str(args["file"])):
         return f"{name} refused: only a package file."
+    if name == "ha_remove_entity" and not (isinstance(args["entity_id"], str) and AUTOMATION.fullmatch(args["entity_id"])):
+        return f"{name} refused: only one automation."
     for k, allowed in ARG_VALUES.get(name, {}).items():
         if k in args and args[k] not in allowed:
             return f"{k} must be one of: {', '.join(sorted(allowed))}."

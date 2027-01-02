@@ -89,6 +89,8 @@ class Villa:
         #: reads of the automations that fail (a number, or after a write only); more of a write's answer; what runs now
         self.silent, self.says, self.restarts, self.unread = 0, {}, True, False
         self.live = dict.fromkeys("123", 0)
+        #: {id: name} of every automation it ever had: one no longer in a file stays listed, unavailable, until removed
+        self.listed, self.keeps = {"1": "automation.pool_pump", "2": "automation.well_pump"}, None
 
     def _doc(self, file):
         text = self.files[file]
@@ -117,6 +119,9 @@ class Villa:
             if "states.automation" in args["template"] and self.writes and self.silent:
                 self.silent -= 1
                 raise HAError("ha-mcp unreachable (ReadTimeout)")
+            if "restored" in args["template"]:
+                there = {str(a["id"]) for t in self.files.values() for a in yaml.safe_load(t)["automation"]}
+                return {"success": True, "result": "\n".join(f"{i}|{e}" for i, e in self.listed.items() if i not in there)}
             if "last_changed" in args["template"]:
                 return {"success": True, "result": "\n".join(f"{i}|{n}" for i, n in self.live.items())}
             if "states.automation" in args["template"]:
@@ -126,6 +131,11 @@ class Villa:
             rows = [["sensor.pool_pump", "Pool pump", "Pool", "120", "W", "dev1"], ["siren.tank", "Tank siren", "", "off", "", ""],
                     ["light.hall", "Hall", "", "on", "", ""]]
             return {"success": True, "result": "#\n" + "\n".join(json.dumps(r) for r in rows)}
+        if name == "ha_remove_entity":
+            if self.keeps:
+                raise self.keeps
+            self.listed = {i: e for i, e in self.listed.items() if e != args["entity_id"]}
+            return {"success": True, "entity_id": args["entity_id"]}
         assert name == "ha_config_set_yaml", name
         f = args["file"]
         if self.meanwhile:
@@ -142,6 +152,7 @@ class Villa:
             return {"success": True, "preview": True, "written": False, "diff": diff, "confirm_token": token}
         self.files[f] = new
         self.writes.append(f)
+        self.listed |= {str(a["id"]): f"automation.a{a['id']}" for a in yaml.safe_load(new)["automation"] if str(a["id"]) not in self.listed}
         autos = [a for t in self.files.values() for a in yaml.safe_load(t)["automation"]]
         if self.restarts:
             self.live = {i: n + 1 for i, n in self.live.items()}
@@ -483,6 +494,30 @@ def test_a_deleted_automation_leaves_every_other_line_and_comes_back_as_it_was(d
     assert file != "packages/one.yaml" or "# the pumps: one line each" in desk.villa.files[file]
     # its own comments come back with it, at its place
     assert desk.undo(desk.history.rows(1)[0]["id"])["ok"] and desk.villa.files == was
+
+
+@pytest.mark.parametrize("keeps", [None, HAError("ha-mcp unreachable (ReadTimeout)"), ValueError("an answer that cannot be read")])
+def test_a_deleted_automation_is_no_longer_listed_in_the_villa(desk, keeps):
+    desk.villa.keeps = keeps
+    assert desk.save({}, {}, gone=["2"])["ok"]                       # a name that could not be removed never fails the delete
+    assert ("2" in desk.villa.listed) is bool(keeps) and "1" in desk.villa.listed
+
+
+def test_a_new_automation_the_villa_refuses_is_not_listed_either(desk):
+    desk.villa.refuses = lambda a: "garden_pump" in a["alias"]
+    before = set(desk.villa.listed) | {"3", "plain"}
+    assert not desk.save({}, {}, made=[NEW])["ok"] and set(desk.villa.listed) <= before
+
+
+def test_the_page_removes_the_name_of_one_automation_and_nothing_else():
+    page = McpClient("http://villa", "UTC", session=Villa(), packages=True)
+    assert page.tool("ha_remove_entity", {"entity_id": "automation.pool_pump"})["success"]
+    for bad in ("lock.entrance", ["automation.pool_pump"], "automation.a, lock.b", ""):
+        with pytest.raises(HAError, match="only one automation"):
+            page.tool("ha_remove_entity", {"entity_id": bad})
+    for who in ({}, {"write": True}):
+        with pytest.raises(HAError, match="refused"):
+            McpClient("http://villa", "UTC", session=Villa(), **who).tool("ha_remove_entity", {"entity_id": "automation.pool_pump"})
 
 
 def test_an_automation_changed_meanwhile_is_not_deleted(desk):

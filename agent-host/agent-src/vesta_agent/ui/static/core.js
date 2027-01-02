@@ -663,13 +663,16 @@ window.addEventListener("beforeunload", (e) => { if (page.dirty) { e.preventDefa
 
 let barState = null;
 export function setBar(state) { barState = state; showBar(); }
+// drawn again only when it says something else: rebuilt under a press, its button lost that press (2027-01-02)
 export function showBar() {
-  $bar.replaceChildren();
+  const said = barState && JSON.stringify([page.dirty, barState.idle, barState.label, !!barState.discard]);
+  if (barState && !$bar.hidden && $bar.dataset.said === said) return;
+  $bar.replaceChildren(); $bar.dataset.said = said || "";
   if (!barState) { $bar.hidden = true; return; }
   $bar.hidden = false;
   $bar.append(h("span", { class: "msg" }, page.dirty ? "Unsaved changes" : barState.idle || ""),
-    barState.discard ? button("", { disabled: !page.dirty, onclick: barState.discard }, "Discard") : null,
-    button("primary", { disabled: !page.dirty, onclick: barState.save }, barState.label || "Save"));
+    barState.discard ? button("", { disabled: !page.dirty, onclick: () => barState.discard() }, "Discard") : null,
+    button("primary", { disabled: !page.dirty, onclick: () => barState.save() }, barState.label || "Save"));
 }
 
 // ---------------------------------------------------------------- AI jobs not set

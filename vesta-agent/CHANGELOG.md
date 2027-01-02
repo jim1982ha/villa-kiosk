@@ -1,3 +1,12 @@
+## 0.12.640
+
+- **Create Automation: "Next" is active as soon as the required fields are filled in.** Before, a typed text counted only after
+  leaving the field. The same applies to every field typed in on the Automations page: the sentence and the save bar follow
+  each letter.
+- **The name of a new automation can be typed freely.** "Test page" is saved as `test_page`, and the page shows it while typing.
+- **Delete Automation removes the automation completely.** Before, the villa's system kept its name as "unavailable".
+- A value typed by halves is never kept, and one press on "Review Changes" is enough right after typing.
+
 ## 0.12.639
 
 - **Lists in the Create Automation window are displayed correctly:** the tick boxes are beside the device names again. The

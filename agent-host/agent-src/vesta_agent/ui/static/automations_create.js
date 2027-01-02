@@ -53,7 +53,7 @@ function offered(a, k) {
   const ids = arr(val(a, devKey(a)));
   return [...new Set(ids.flatMap((id) => [...(STATES[id.split(".")[0]] || []), ents[id]?.s]).filter((s) => s && !["unavailable", "unknown"].includes(s)))].slice(0, 8);
 }
-const slug = (t) => t.normalize("NFD").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+const slug = (t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
 
 export function create() {
   const types = purposes(); let type = types[0], gone = [], first0 = "", p = null, a = null, from = "", at = 0, busy = false, typed = false;
@@ -122,7 +122,7 @@ export function create() {
       t.slice(0, cut).join(""), h("span", { class: "last" }, t.slice(cut).join(""), i < 0 ? null : h("sup", { class: lead ? "on" : "" }, String(i + 1)))); });
   function part(list, s) {
     const say0 = h("p", { class: "auto-say" }), next = button("primary", { onclick: () => go(at + 1) }, "Next"), why = h("span", { class: "small wizard-why" }), under = h("div"); let ch = null;
-    const light = () => { fill(say0, words(list)); const g = gaps(s); next.disabled = g.length > 0; why.textContent = g.length ? `Required: ${g.map((k) => bps[a.path][k].n).join(", ")}` : "";
+    const light = () => { fill(say0, words(list)); const g = gaps(s), wrong = body.querySelector("[aria-invalid]"); next.disabled = g.length > 0 || !!wrong; why.textContent = g.length ? `Required: ${g.map((k) => bps[a.path][k].n).join(", ")}` : wrong ? `Invalid value: ${wrong.getAttribute("aria-label")}` : "";
       const k = devKey(a), twice = s.t === "Devices" && k ? others(p).map((o) => [o, arr(val(o, k)).filter((id) => arr(val(a, k)).includes(id))]).filter(([, l]) => l.length) : [];
       fill(under, twice.map(([o, l]) => note("warn", `Already Monitored: ${o.n}`, h("p", {}, l.map(nameOf).join(", "))))); ch?.draw(); };
     const again = () => { const folds = body.querySelector("details")?.open ?? true, y = dlg.scrollTop; refit(); part(steps(), steps()[at]); const d = body.querySelector("details"); if (d) d.open = folds; dlg.scrollTop = y; };
@@ -144,11 +144,13 @@ export function create() {
     const free = (n) => !autos.some((x) => x.path === p.path && x.n === n);
     if (!typed) { const base = slug(nameOf(arr(val(a, devKey(a)))[0] || "") || p.title) || "automation"; let n = base, i = 2; while (!free(n)) n = `${base}_${i++}`; a.n = n; }
     const why = h("span", { class: "small wizard-why" }), ok = button("primary", { onclick: () => finish(false) }, "Create Automation"), all = button("", { onclick: () => finish(true) }, "Edit All Settings");
-    const name = h("input", { type: "text", spellcheck: "false", autocomplete: "off", value: a.n, "aria-label": "Name", oninput: () => { typed = true; a.n = name.value.trim(); check(); } });
-    const check = () => { const miss = open0(); why.textContent = !a.n ? "Required: Name" : !/^[a-z0-9_]+$/.test(a.n) ? "Permitted characters: lower-case letters, digits and _." : !free(a.n) ? "Name already in use." : miss.length ? `Required: ${miss.map((k) => bps[a.path][k].n).join(", ")}` : ""; ok.disabled = !!why.textContent; all.disabled = !!why.textContent && !miss.length; };
+    const name = h("input", { type: "text", spellcheck: "false", autocomplete: "off", value: a.n, "aria-label": "Name", oninput: () => { typed = true; a.n = slug(name.value); check(); }, onchange: () => { name.value = a.n; check(); } });
+    // typed as it is said ("Test page"), saved as the villa's system writes it (owner, 2027-01-02)
+    const as = h("div", { class: "muted small saved-as" });
+    const check = () => { as.textContent = a.n && a.n !== name.value ? `Saved as: ${a.n}` : ""; const miss = open0(); why.textContent = !a.n ? "Required: Name" : !free(a.n) ? "Name already in use." : miss.length ? `Required: ${miss.map((k) => bps[a.path][k].n).join(", ")}` : ""; ok.disabled = !!why.textContent; all.disabled = !!why.textContent && !miss.length; };
     const line = (l, t, ctl) => h("div", { class: "set full" }, h("div", { class: "set-name" }, h("span", { class: "with-info" }, l, t ? infoButton(l, t) : null)), h("div", { class: "set-ctl" }, ctl));
     fill(body, rail(list), title("Confirm Automation"), h("p", { class: "auto-say" }, words(list)),
-      line("Name", "Displayed in the automation list. Lower-case letters, digits and _.", name), settingField(a, "description", () => {}, () => {}),
+      line("Name", "Displayed in the automation list. Capital letters and spaces are converted: \"Test page\" is saved as test_page.", h("div", {}, name, as)), settingField(a, "description", () => {}, () => {}),
       h("p", { class: "muted small" }, `Purpose: ${p.title}. Blueprint: ${p.b}. The automation is active after creation.`),
       foot(why, button("", { onclick: () => go(at - 1) }, "Back"), all, ok));
     check();

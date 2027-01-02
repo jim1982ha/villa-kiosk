@@ -195,18 +195,28 @@ function grouped(a) {
 }
 
 // ---- the controls
-function stepper(a, k, after) {
+// ⚠️ WHAT IS TYPED COUNTS AS IT IS TYPED (owner, 2027-01-02: "i can't press Next"): `live` takes each letter and redraws what
+// follows from it, never the field itself; an entry not valid yet is said only once the field is left (`after`)
+// An entry not valid leaves the value as it was when the field was entered, never a half of it ("1h 30" kept 1h)
+function holder(a, k, input) {
+  let was = null; const hold = () => { const v = a.fresh && !(k in a.i) ? null : val(a, k) ?? null; was = () => put(a, k, v); };
+  return { hold, take: (ok) => { if (!ok) was?.(); if (ok) input().removeAttribute("aria-invalid"); else input().setAttribute("aria-invalid", "true"); return ok; } };
+}
+function stepper(a, k, after, live) {
   const f = bps[a.path][k], dur = f.t === "duration";
   const text = () => (dur ? words(secsOf(val(a, k))) : `${val(a, k) ?? ""}${glue(unitOf(a, k))}`);
-  const inp = h("input", { type: "text", value: text(), onfocus: () => inp.select(), "aria-label": f.n, autocomplete: "off",
-    onchange: () => { if (!write(a, k, dur ? inp.value : bare(inp.value))) after(bounds(a, k)); else { inp.value = text(); after(); } },
+  const inp = h("input", { type: "text", value: text(), onfocus: () => { inp.select(); held.hold(); }, "aria-label": f.n, autocomplete: "off",
+    oninput: () => { held.take(write(a, k, dur ? inp.value : bare(inp.value))); live(); },
+    onchange: () => { if (!held.take(write(a, k, dur ? inp.value : bare(inp.value)))) after(bounds(a, k)); else { inp.value = text(); after(); } },
     onkeydown: (e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); move(e.key === "ArrowUp" ? 1 : -1); } else if (e.key === "Enter") inp.blur(); } });
-  const move = (dir) => { const v = dur ? words(nextDuration(secsOf(val(a, k)), dir)) : String(nextNumber(+val(a, k) || 0, dir)); if (write(a, k, v)) { inp.value = text(); after(); } };
+  const held = holder(a, k, () => inp);
+  const move = (dir) => { const v = dur ? words(nextDuration(secsOf(val(a, k)), dir)) : String(nextNumber(+val(a, k) || 0, dir)); if (held.take(write(a, k, v))) { inp.value = text(); after(); } };
   const box = h("div", { class: "step" }, h("button", { type: "button", "aria-label": `${f.n}: less`, onclick: () => move(-1) }, "−"),
     inp, h("button", { type: "button", "aria-label": `${f.n}: more`, onclick: () => move(1) }, "+"));
-  box.refresh = () => { inp.value = text(); };
+  box.refresh = () => { held.take(true); inp.value = text(); };
   return box;
 }
+const readTime = (t) => (/^([01]?\d|2[0-3]):[0-5]\d$/.test(t.trim()) ? t.trim().padStart(5, "0") + ":00" : null);
 const bare = (t) => t.trim().replace(/[^\d.,]+$/, "");        // "6200W" → "6200"
 function write(a, k, t) {
   const f = bps[a.path][k];
@@ -238,23 +248,26 @@ function picker(a, k, after) {
   search.addEventListener("input", rows); draw(); box.append(shown); return box;
 }
 
-function control(a, k, after) {
+function control(a, k, after, live) {
   const f = k === "description" ? { t: "text", ml: true, n: "Description", o: [] } : bps[a.path][k], v = val(a, k);
   // a choice the file writes as a number stays one: the blueprint compares it as it is written
   const kind = (x) => (f.t === "select" && typeof [].concat(before(a, k))[0] === "number" ? (Array.isArray(x) ? x.map(Number) : Number(x)) : x);
   const set = (x) => { put(a, k, kind(x)); after(); };
+  // a field of words: `read` gives its value, or null while it is not one
+  const typed = (read, bad) => { let at = null; const held = holder(a, k, () => at), keep = (e) => { at = e.target; const x = read(at.value); if (x !== null) put(a, k, x); return held.take(x !== null); };
+    return { onfocus: held.hold, oninput: (e) => { keep(e); live(); }, onchange: (e) => { if (keep(e)) after(); else after(bad); } }; };
   if (f.t === "boolean") return toggle(!!v, set, f.n, { words: null });
-  if (f.t === "duration" || f.t === "number") return stepper(a, k, after);
+  if (f.t === "duration" || f.t === "number") return stepper(a, k, after, live);
   const few = k === "vesta_priority" || k === "second_priority" ? f.o.map(([x, l]) => [x, x === "follow" ? "Follow" : l, x === "follow" ? l : null]) : f.o;
   if (f.t === "select" && !f.m && f.o.some((o) => o[0] === String(v)) && few.map((o) => o[1]).join("").length <= 18) return segmented(few, String(v), set, f.n);
   if (f.t === "select" && !f.m) return dropdown(f.o.some((o) => o[0] === String(v)) ? f.o : [[v ?? "", v ?? DASH], ...f.o], v, set, f.n);
   if (f.t === "select") { const now = new Set(arr(v).map(String)); return h("div", { class: "limit-words" }, f.o.map(([x, l]) => toggle(now.has(x), (on) => { on ? now.add(x) : now.delete(x); set(f.o.map((o) => o[0]).filter((o) => now.has(o))); }, l, { words: l }))); }
   if (f.t === "entity") return picker(a, k, after);
-  if (k === "device_names") { const names = { ...(v || {}) }; return h("div", { class: "names" }, arr(val(a, "watched_entities")).map((id) => h("label", {}, h("span", {}, nameOf(id)), h("input", { type: "text", value: names[id] || "", placeholder: "Default name", "aria-label": `Short name of ${nameOf(id)}`, onchange: (e) => { const t = e.target.value.trim(); if (t) names[id] = t; else delete names[id]; set({ ...names }); } })))); }
+  if (k === "device_names") { const names = { ...(v || {}) }; return h("div", { class: "names" }, arr(val(a, "watched_entities")).map((id) => h("label", {}, h("span", {}, nameOf(id)), h("input", { type: "text", value: names[id] || "", placeholder: "Default name", "aria-label": `Short name of ${nameOf(id)}`, ...typed((x) => { if (x.trim()) names[id] = x.trim(); else delete names[id]; return { ...names }; }) })))); }
   if (f.t === "device") return h("span", {}, plural(arr(v).length, "device", "devices"));
-  if (f.t === "time") return h("input", { type: "text", value: String(v ?? "").slice(0, 5), placeholder: "08:00", "aria-label": f.n, onchange: (e) => { if (/^([01]?\d|2[0-3]):[0-5]\d$/.test(e.target.value.trim())) set(e.target.value.trim().padStart(5, "0") + ":00"); else after("Invalid time. Format: HH:MM"); } });
-  if (f.ml) return h("textarea", { rows: 3, "aria-label": f.n, onchange: (e) => set(e.target.value) }, v || "");
-  return h("input", { type: "text", value: f.m ? arr(v).join(", ") : v ?? "", "aria-label": f.n, onchange: (e) => set(f.m ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : e.target.value) });
+  if (f.t === "time") return h("input", { type: "text", value: String(v ?? "").slice(0, 5), placeholder: "08:00", "aria-label": f.n, ...typed(readTime, "Invalid time. Format: HH:MM") });
+  if (f.ml) return h("textarea", { rows: 3, "aria-label": f.n, ...typed((x) => x) }, v || "");
+  return h("input", { type: "text", value: f.m ? arr(v).join(", ") : v ?? "", "aria-label": f.n, ...typed((x) => (f.m ? x.split(",").map((y) => y.trim()).filter(Boolean) : x.trim())) });
 }
 
 const shownValue = (a, k, v) => { const f = bps[a.path][k]; if (!f) return "the text before"; if (v === undefined || v === null || v === "") return "empty"; if (f.t === "duration") return words(secsOf(v)); if (f.t === "boolean") return v ? "on" : "off"; if (f.t === "entity") return plural(arr(v).length, "device", "devices"); if (f.t === "select" && !f.m) return label(a, k, v); if (typeof v === "object") return "the list before"; return String(v) + (f.t === "number" ? glue(unitOf(a, k)) : ""); };
@@ -269,7 +282,7 @@ function settingField(a, k, refresh, redraw) {
   };
   const after = (bad) => { tick(typeof bad === "string" ? bad : null); if (MODES.includes(k) || steers(a, k) || DEVKEYS.includes(k)) redraw(); else refresh(); };
   const wide = f.t === "entity" && f.m || f.t === "select" && f.m || k === "device_names" || f.ml || (f.t === "text" && !/rule_id/.test(k));
-  const ctl = control(a, k, after), box = h("div", { class: "set" + (wide ? " full" : ""), "data-k": k },
+  const ctl = control(a, k, after, () => { tick(); refresh(); }), box = h("div", { class: "set" + (wide ? " full" : ""), "data-k": k },
     h("div", { class: "set-name" }, h("span", { class: "with-info" }, f.n, helpOf(f) ? infoButton(f.n, helpOf(f)) : null), hint), h("div", { class: "set-ctl" }, ctl));
   box.ctl = ctl; box.tick = tick; tick();
   return box;
@@ -540,10 +553,9 @@ function side() {
       const f = bps[a.path][k]; if (!counts(a, k)) return none();
       if (f.t === "select") { const d = dropdown(f.o.map(([v, t]) => [v, v === "follow" ? "Follow" : t]), val(a, k), (v) => { put(a, k, v); d.classList.toggle("edited", changed(a, k)); }, `${a.n}, ${f.n}`); d.classList.toggle("edited", changed(a, k)); return d; }
       const text = () => (f.t === "duration" ? words(secsOf(val(a, k))) : f.t === "time" ? String(val(a, k)).slice(0, 5) : `${val(a, k)}${glue(unitOf(a, k))}`);
-      const i = h("input", { type: "text", value: text(), "aria-label": `${a.n}, ${f.n}`, class: changed(a, k) ? "edited" : null, onchange: () => {
-        const t = i.value.trim(); let ok;
-        if (f.t === "time") { ok = /^([01]?\d|2[0-3]):[0-5]\d$/.test(t); if (ok) put(a, k, t.padStart(5, "0") + ":00"); } else ok = write(a, k, f.t === "number" ? bare(t) : t);
-        if (!ok) toast(f.t === "time" ? "Invalid time. Format: HH:MM" : bounds(a, k)); i.value = text(); i.classList.toggle("edited", changed(a, k)); } });
+      const i = h("input", { type: "text", value: text(), "aria-label": `${a.n}, ${f.n}`, class: changed(a, k) ? "edited" : null, onfocus: () => held.hold(), oninput: () => { keep(); i.classList.toggle("edited", changed(a, k)); }, onchange: () => {
+        if (!keep()) toast(f.t === "time" ? "Invalid time. Format: HH:MM" : bounds(a, k)); i.value = text(); held.take(true); i.classList.toggle("edited", changed(a, k)); } });
+      const held = holder(a, k, () => i), keep = () => { const t = i.value.trim(); if (f.t !== "time") return held.take(write(a, k, f.t === "number" ? bare(t) : t)); const x = readTime(t); if (x !== null) put(a, k, x); return held.take(x !== null); };
       return i;
     };
     fill(box, h("div", { class: "toolbar" }, h("div", { class: "search-box" }, dropdown(names.map(([p, b]) => [p, counted(b, autos.filter((a) => a.path === p).length)]), bpSel, (v) => { bpSel = v; again(); }, "Blueprint"))),

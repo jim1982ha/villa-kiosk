@@ -279,6 +279,22 @@ class PackageAutomations:
         said = self.ha.template("{% for s in states.automation %}{{ s.attributes.id }}|{{ s.last_changed.timestamp() }}\n{% endfor %}")
         return dict(ln.strip().rsplit("|", 1) for ln in str(said).split("\n") if "|" in ln)
 
+    def _forget(self, ids) -> None:
+        """⚠️ A DELETED AUTOMATION STAYED LISTED, UNAVAILABLE (the owner's first delete, 2027-01-02): the villa's system keeps
+        the name of one taken out of a file. Only what it says it no longer has (`restored`) is removed; put back within
+        30 days, the automation finds its label and room again. Left there when this fails: the delete itself is done."""
+        if not ids:
+            return
+        try:
+            said = self.ha.template("{% for s in states.automation if s.attributes.restored and s.state == 'unavailable' %}"
+                                    "{{ s.attributes.id }}|{{ s.entity_id }}\n{% endfor %}")
+            left = dict(ln.strip().rsplit("|", 1) for ln in str(said).split("\n") if "|" in ln)
+            for i in ids:
+                if i in left:
+                    self.ha.tool("ha_remove_entity", {"entity_id": left[i]})
+        except Exception as e:  # noqa: BLE001 — the file is written: whatever fails here, the delete is done and told so
+            log.warning("a deleted automation is still listed as unavailable: %s: %s", type(e).__name__, e)
+
     def blueprint(self, path: str) -> str:
         body = self.ha.tool("ha_manage_blueprints", {"action": "get", "domain": KEY, "path": path})
         return (body.get("data") or body).get("yaml") or ""
@@ -560,7 +576,11 @@ class PackageAutomations:
         ids = [*edits, *new_ones]
         step(1)
         written, why, unsure, unlogged = [], {}, None, False
-        put_back = lambda said: self._back(files, new, written, ran, step, said)  # noqa: E731
+        def put_back(said):
+            res = self._back(files, new, written, ran, step, said)
+            if res["restored"]:
+                self._forget(new_ones)
+            return res
         try:
             for file, text in new.items():
                 written.append(file)
@@ -606,6 +626,7 @@ class PackageAutomations:
             note(i, _name(a), what(i) if what else f"{_name(a)}: automation created", None, _own(a), change="created")
         for i in gone:
             note(i, _name(autos[i]), what(i) if what else f"{_name(autos[i])}: automation deleted", cut[i], None, change="deleted")
+        self._forget(gone)
         # from what was read and written: a villa that stops answering now has saved all the same
         return {"ok": True, "saved": list(edits), "made": list(new_ones), "gone": gone, "kept": kept, "unlogged": unlogged,
                 "autos": self._rows(self.built({**files, **new}), {**ran, **dict.fromkeys(new_ones, "on")})}

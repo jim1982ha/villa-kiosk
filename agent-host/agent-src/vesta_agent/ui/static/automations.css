@@ -114,6 +114,8 @@ dialog.ask.wide:has(> .wizard) { width: min(860px, calc(100vw - 32px)); padding-
 @media (hover: hover) { .wizard .auto-say .lead:hover { text-decoration: underline dotted; text-underline-offset: 4px; } } .wizard .auto-say .lead:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .wizard .auto-say sup { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-left: 3px; border-radius: 50%; border: 1px solid var(--hairline-strong); background: var(--bg-base); color: var(--text-secondary); font-size: 10px; font-weight: 600; line-height: 1; vertical-align: 5px; }
 .wizard .auto-say sup.on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+/* its place is kept: a button must not move under the press that leaves the field */
+.wizard .saved-as { margin-top: 6px; min-height: 18px; line-height: 18px; }
 .wizard-offers { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; } .wizard-offers .pill-btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text-primary); }
 dialog.ask .wizard-foot { position: sticky; bottom: 0; z-index: 2; align-items: center; margin-top: auto; padding: 14px 0 18px; background: var(--bg-base); border-top: 1px solid var(--hairline); } .wizard-why { margin-right: auto; color: var(--status-warning-ink); }
 @media (pointer: coarse) { .wizard-offers .pill-btn { min-height: 40px; padding-inline: 16px; } }

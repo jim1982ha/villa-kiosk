@@ -1972,7 +1972,8 @@ anything, and rewrite the rules that bind it; an imported skill naming `every_5_
   moves) and the Change Log keeps them. The villa's system keeps a deleted automation's entity as "unavailable", `restored`:
   the desk's `rule_gone` closes its open alert.
 - The page (`ui/static/automations.js`) asks by `requests_box` kind `automations`; the agent answers, and says each step
-  (`<id>.step.json`). Nothing else may write: `read_guard.PAGE_TOOLS`, `McpClient(packages=True)`.
+  (`<id>.step.json`). Nothing else may write: `read_guard.PAGE_TOOLS`, `McpClient(packages=True)`. A deleted automation's name, kept
+  unavailable by the villa's system, is removed after the save (`_forget`).
 - Verified on ha-mcp 8.5.0 and its component's code, on copies of the villa's two files: handing the `automation` part
   back unchanged leaves the file byte for byte as it was, comments included. ha-mcp's preview diff must show exactly the
   lines of this save, or nothing is written.
