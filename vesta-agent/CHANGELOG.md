@@ -1,3 +1,8 @@
+## 0.12.641
+
+- **The save window stays open with its result.** After creating, editing or deleting an automation, it shows each step, whether
+  it succeeded, and what failed and why. It closes only with its button.
+
 ## 0.12.640
 
 - **Create Automation: "Next" is active as soon as the required fields are filled in.** Before, a typed text counted only after

@@ -266,6 +266,7 @@ grep -q "^FILE TOOLS: none$" <<<"$live" && ok "the server offers no tool that li
   || bad "the server offers file tools: $(grep "FILE TOOLS" <<<"$live")"
 # ⚠️ ONE WRITE OF A FILE, THE AUTOMATIONS PAGE'S (owner, 2027-01-02, decision 1): the server offers it to whoever knows its
 # address, so the image's own clients are asked for it: only the page's may, and only for a package file's automations.
+# Its second write (owner's first delete, same day): the name of ONE automation, left unavailable once deleted, removed.
 guard=$(docker exec -i -w /opt/vesta/agent vesta-ct /opt/vesta/agent/.venv/bin/python - <<'EOF' 2>&1 | tail -1
 from vesta_shared.ha_client import McpClient
 from vesta_shared.read_guard import PAGE_TOOLS
@@ -275,18 +276,22 @@ class Session:                                  # stands where the server is: wh
         asked.append(name)
         return {"content": []}
 ok = {"yaml_path": "automation", "file": "packages/x.yaml", "action": "replace", "content": "[]"}
-def sent(args, **kw):
+def sent(args, tool="ha_config_set_yaml", **kw):
     asked.clear()
     try:
-        McpClient(session=Session(), **kw).tool("ha_config_set_yaml", args)
+        McpClient(session=Session(), **kw).tool(tool, args)
     except Exception:
         pass
     return bool(asked)
-print("GUARD:", PAGE_TOOLS == {"ha_config_set_yaml"}, sent(ok, packages=True), sent(ok), sent(ok, write=True),
-      sent({**ok, "file": "configuration.yaml"}, packages=True), sent({**ok, "yaml_path": "shell_command"}, packages=True))
+def removed(what, **kw):
+    return sent({"entity_id": what}, "ha_remove_entity", **kw)
+print("GUARD:", PAGE_TOOLS == {"ha_config_set_yaml", "ha_remove_entity"}, sent(ok, packages=True), sent(ok), sent(ok, write=True),
+      sent({**ok, "file": "configuration.yaml"}, packages=True), sent({**ok, "yaml_path": "shell_command"}, packages=True),
+      "NAME:", removed("automation.x", packages=True), removed("automation.x"), removed("automation.x", write=True),
+      removed("lock.x", packages=True), removed(["automation.x"], packages=True))
 EOF
 )
-[ "$guard" = "GUARD: True True False False False False" ] && ok "only the Automations page may write, and only a package file's automations" \
+[ "$guard" = "GUARD: True True False False False False NAME: True False False False False" ] && ok "only the Automations page may write: a package file's automations, and the name of one deleted" \
   || bad "who may write a package file: $guard"
 saved=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), sort_keys=True))' \
         "$(dirname "$0")/../agent-src/tests/fixtures/ha_mcp_ha_call_service.schema.json")

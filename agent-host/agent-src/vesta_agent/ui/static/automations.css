@@ -82,12 +82,12 @@ dialog.ask .review { margin: 0 0 18px; } dialog.ask .review h3 { margin: 0; }
 
 /* the title with its (i), a save step by step, what the last save did */
 .autos > .card-title { margin: 0 0 10px; } .autos > .note { margin-bottom: 14px; } .autos > .note p { margin: 4px 0 0; }
-.save-steps { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 12px; } .save-steps li { display: flex; align-items: center; gap: 12px; color: var(--text-secondary); }
+.save-steps { list-style: none; margin: 6px 0 16px; padding: 0; display: grid; gap: 12px; } .save-steps li { display: flex; align-items: center; gap: 12px; color: var(--text-secondary); }
 .save-steps .step-mark { flex: 0 0 24px; height: 24px; border-radius: 50%; border: 2px solid var(--hairline-strong); display: grid; place-items: center; font-size: 13px; font-weight: 700; line-height: 1; }
 .save-steps .done .step-mark { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); } .save-steps .bad .step-mark { background: var(--status-danger); border-color: var(--status-danger); color: #fff; }
 .save-steps .now { color: var(--text-primary); font-weight: 600; } .save-steps .now .step-mark { border-color: var(--accent); border-right-color: transparent; animation: auto-spin .9s linear infinite; } .save-steps :is(.done, .bad) { color: var(--text-primary); }
 @keyframes auto-spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .save-steps .now .step-mark { animation: none; } }
-.autos .clash { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 8px 0 0; } .autos .clash dt { flex: 1 1 100%; } .autos .clash dd { margin: 0; } .autos .clash dd span { display: block; font-size: var(--text-xs); color: var(--text-secondary); }
+.clash { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 8px 0 0; } .clash dt { flex: 1 1 100%; } .clash dd { margin: 0; } .clash dd span { display: block; font-size: var(--text-xs); color: var(--text-secondary); }
 .autos .set.locked { padding-block: 9px; } .autos .set.locked .chips { justify-content: flex-end; } .autos .set.locked .chip { border: 1px solid var(--status-danger); color: var(--text-primary); }
 .auto-tip .link { color: inherit; } .auto-tip code { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .auto-review .review .note { margin-top: 8px; }

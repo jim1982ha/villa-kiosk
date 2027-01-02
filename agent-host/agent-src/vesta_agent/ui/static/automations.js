@@ -407,9 +407,7 @@ function bar() {
   setBar({ label: counted("Review Changes", n), save: review,
     discard: async () => { if (await ask({ title: "Discard All Changes?", text: [...fresh().map((a) => `${a.n}: new automation`), ...Object.keys(edits).map((id) => `${by[id].n}: ${plural(Object.keys(edits[id]).length, "change", "changes")}`)], ok: "Discard", danger: true })) { edits = {}; page.dirty = false; take({ autos: autos.filter((a) => !a.fresh), drop: true }); draw(); } } });
 }
-let SAID = null;                          // what the page says of the last save
 const named = (a, k) => (k === "description" ? "Description" : bps[a.path][k]?.n || k);
-const openButton = (id, k) => button("", { onclick: () => open(id, k) }, `Open ${by[id].n}`);
 function review() {
   const ids = Object.keys(edits), made = fresh(), gaps = [...made, ...ids.map((id) => by[id])].flatMap(gapsOf), body = h("div", { class: "auto-review" }), dlg = popup(counted("Review Changes", count()), body);
   const missed = (a) => gapsOf(a).map((k) => note("alert", `Required Field Missing: ${named(a, k)}`, null, button("", { onclick: () => { dlg.close(); open(a.id, k); } }, "Complete Field")));
@@ -423,24 +421,28 @@ function review() {
     h("div", { class: "actions" }, button("primary", { disabled: gaps.length > 0, onclick: () => save(dlg, body, ids) }, "Save")));
 }
 const STEPS = (n) => ["Reading current file", "Writing changes", counted("Validating automations", n), "Restoring previous version"];
-// `del`: the automation deleted, else every change of the page is saved
+// `del`: the automation deleted, else every change of the page is saved. ⚠️ THE WINDOW STAYS WITH ITS RESULT until it is closed
+// by its button (owner, 2027-01-02: "don't close it by itself but show the results")
 async function save(dlg, body, ids, del = null) {
-  const list = h("ol", { class: "save-steps", "aria-live": "polite" }), head = dlg.querySelector(".popup-head"), stay = (e) => e.preventDefault();
+  const list = h("ol", { class: "save-steps", "aria-live": "polite" }), head = dlg.querySelector(".popup-head");
   const made = del ? [] : fresh(), steps = STEPS(ids.length + made.length || 1);
-  fill(head, h("h2", {}, del ? "Deletion in Progress" : "Save in Progress")); fill(body, list); dlg.addEventListener("cancel", stay); dlg.addEventListener("click", (e) => { if (e.target === dlg) e.stopImmediatePropagation(); }, true);
-  let was = 0;
-  const show = (at) => { const back = at === 3; if (!back) was = at;
+  fill(head, h("h2", {}, del ? "Deletion in Progress" : "Save in Progress")); fill(body, list); body.classList.remove("wizard"); dlg.addEventListener("click", (e) => { if (e.target === dlg) e.stopImmediatePropagation(); }, true);
+  // only its buttons close it: not Escape, and not a phone's Back, which a page cannot refuse twice: it opens again as it was
+  const stay = (e) => { if (e.type !== "keydown" || e.key === "Escape") e.preventDefault(); };
+  dlg.addEventListener("cancel", stay); addEventListener("keydown", stay, true);
+  dlg.addEventListener("close", () => { if (dlg.dataset.done) removeEventListener("keydown", stay, true); else { document.body.append(dlg); dlg.showModal(); } });
+  let was = 0, back = false;
+  const show = (at) => { back = at === 3; if (!back) was = at;
     fill(list, (back ? steps : steps.slice(0, 3)).map((t, i) => { const bad = back && i === was, now = i === at, done = i < at && !bad && !(back && i > was);
       return back && i > was && !now ? null : h("li", { class: bad ? "bad" : done ? "done" : now ? "now" : "" }, h("span", { class: "step-mark" }, bad ? "!" : done ? "✓" : ""), t); })); };
   show(0);
   const seen = Object.fromEntries(autos.filter((a) => !a.fresh).map((a) => [a.id, { description: a.d, ...a.i }]));
   let res;
   try { res = await (del ? agent("delete", { id: del.id, seen: { [del.id]: seen[del.id] } }, show) : agent("save", { edits, seen, made: made.map((a) => ({ key: a.id, path: a.path, name: a.n, description: a.d, i: a.i })) }, show)); } catch (e) { res = { ok: false, error: reasons(e)[0] }; }
-  dlg.removeEventListener("cancel", stay); dlg.close();
   // the words of each refusal are taken before the page holds the file as it is now
-  if (res.clash) SAID = { kind: "clash", rows: res.clash.map((c) => ({ ...c, mine: edits[c.id]?.[c.k], edited: c.k in (edits[c.id] || {}) })) };
-  else if (res.ok) SAID = { kind: "saved", del: del?.n, made: made.map((a) => a.n), n: res.saved.length, name: by[res.saved[0]]?.n, kept: res.kept, unlogged: res.unlogged };
-  else SAID = { kind: "refused", del: del?.n, ...res };
+  const r = res.clash ? { kind: "clash", rows: res.clash.map((c) => ({ ...c, mine: edits[c.id]?.[c.k], edited: c.k in (edits[c.id] || {}) })) }
+    : res.ok ? { kind: "saved", del: del?.n, made: made.map((a) => a.n), n: res.saved.length, name: by[res.saved[0]]?.n, kept: res.kept, unlogged: res.unlogged }
+    : { kind: "refused", del: del?.n, ...res };
   const at = made.findIndex((a) => a.id === sel);
   if (res.ok && at >= 0) sel = res.made[at];
   if (res.ok && del) delete edits[del.id];
@@ -448,30 +450,36 @@ async function save(dlg, body, ids, del = null) {
   if (res.ok && !del) edits = {};
   Object.entries(edits).forEach(([id, e]) => { if (!by[id]) delete edits[id]; else Object.keys(e).forEach((k) => put(by[id], k, e[k])); });
   draw();
+  // each step as it ended: all done, else the one it stopped at, and whether the version before is back
+  const ends = (i) => (res.ok ? "done" : i === 3 ? (res.restored ? "done" : "bad") : i < was ? "done" : i === was ? "bad" : null);
+  fill(list, steps.map((t, i) => { const e = i === 3 && !back ? null : ends(i); return e ? h("li", { class: e }, h("span", { class: "step-mark" }, e === "done" ? "✓" : "!"), t) : null; }));
+  fill(head, h("h2", {}, res.unknown ? "Result Unknown" : `${del ? "Deletion" : "Save"} ${res.ok ? "Completed" : "Not Completed"}`));
+  const { node, actions } = result(r, dlg); body.append(node, h("div", { class: "actions" }, actions));
+  dlg.scrollTop = 0; actions.at(-1).focus();
 }
-// what the last save did, over the page until it is closed
-function said() {
-  if (!SAID) return null;
-  const s = SAID, close = button("", { onclick: () => { SAID = null; draw(); } }, "Close");
+// what a save did: its note, and the buttons that close the window
+function result(s, dlg) {
+  const press = (t, then, cls = "") => button(cls, { onclick: () => { dlg.dataset.done = "1"; dlg.close(); then?.(); } }, t), close = press("Close", null, "primary");
+  const openButton = (id, k) => press(`Open ${by[id].n}`, () => open(id, k)), told = (st, title, words, actions = [close]) => ({ node: note(st, title, words), actions });
   const moved = (c) => h("p", {}, h("b", {}, `${by[c.id]?.n}, ${named(by[c.id], c.k)}`), `: ${shownValue(by[c.id], c.k, c.was)} → ${shownValue(by[c.id], c.k, c.now)}`);
-  if (s.kind === "saved") return note(s.kept.length ? "warn" : "", s.del ? "Automation Deleted Successfully" : s.made.length && !s.n ? (s.made.length > 1 ? "Automations Created Successfully" : "Automation Created Successfully") : "Changes Saved Successfully",
+  if (s.kind === "saved") return told(s.kept.length ? "warn" : "", s.del ? "Automation Deleted Successfully" : s.made.length && !s.n ? (s.made.length > 1 ? "Automations Created Successfully" : "Automation Created Successfully") : "Changes Saved Successfully",
     h("div", {}, s.kept.length ? [h("p", {}, "Concurrent changes retained:"), s.kept.filter((c) => by[c.id]).map(moved)] : null,
-      h("p", {}, `${s.del ? `${s.del} stopped and removed.` : [s.made.length ? `${s.made.join(", ")} active and validated.` : "", s.n ? `${s.n > 1 ? `${s.n} automations` : s.name} restarted and validated.` : ""].filter(Boolean).join(" ")} ${s.unlogged ? "Change Log entry not recorded: reversal not available." : `Reversal: ${where("changes")}.`}`)), close);
+      h("p", {}, `${s.del ? `${s.del} stopped and removed.` : [s.made.length ? `${s.made.join(", ")} active and validated.` : "", s.n ? `${s.n > 1 ? `${s.n} automations` : s.name} restarted and validated.` : ""].filter(Boolean).join(" ")} ${s.unlogged ? "Change Log entry not recorded: reversal not available." : `Reversal: ${where("changes")}.`}`)));
   if (s.kind === "refused") {
     const first = s.invalid?.[0], id = [first?.id || s.refused?.[0]].find((i) => by[i]), after = h("p", {}, `${s.written ? (s.restored ? "Previous version restored. " : "Previous version not restored: verify the package file. ") : ""}${s.del ? "Automation not deleted." : "Unsaved changes retained."}`);
     const why = s.invalid ? s.invalid.map((x) => h("p", {}, `${by[x.id].n}, ${named(by[x.id], x.k)}: ${x.why}`))
       : s.refused ? [h("p", {}, `${s.del ? "Still running after the deletion" : "Not running after the save"}: ${(s.names || s.refused.map((i) => by[i]?.n)).join(", ")}.`), s.why ? h("p", {}, s.why) : null] : h("p", {}, s.error || "No reason provided.");
-    return note("alert", s.unknown ? "Save Result Unknown" : s.del ? `Deletion Failed: ${s.del}` : id ? `Save Failed: ${by[id].n} Rejected` : "Save Failed", h("div", {}, why, after), [id ? openButton(id, first?.k) : null, close]);
+    return told("alert", s.unknown ? "Save Result Unknown" : s.del ? `Deletion Failed: ${s.del}` : id ? `Save Failed: ${by[id].n} Rejected` : "Save Failed", h("div", {}, why, after), [...(id ? [openButton(id, first?.k)] : []), close]);
   }
   const names = [...new Set(s.rows.map((c) => by[c.id]?.n))].join(", "), mine = s.rows.filter((c) => c.edited && by[c.id]), other = s.rows.filter((c) => !c.edited && by[c.id]);
-  const keep = (theirs) => { mine.forEach((c) => put(by[c.id], c.k, theirs ? before(by[c.id], c.k) : c.mine)); SAID = null; draw(); };
+  const keep = (theirs) => { mine.forEach((c) => put(by[c.id], c.k, theirs ? before(by[c.id], c.k) : c.mine)); draw(); };
   const val1 = (c, v) => shownValue(by[c.id], c.k, v);
-  return note("warn", `Save Cancelled: Concurrent Change in ${names}`, h("div", {},
+  return told("warn", `Save Cancelled: Concurrent Change in ${names}`, h("div", {},
     h("p", {}, mine.length ? "Select the value to retain, then save again." : "The current version is displayed. Entered values are retained: save again to apply."),
     mine.map((c) => h("dl", { class: "clash" }, h("dt", {}, `${by[c.id].n}, ${named(by[c.id], c.k)}`),
       h("dd", {}, h("span", {}, "Original Value"), h("b", {}, val1(c, c.was))), h("dd", {}, h("span", {}, "Current File Value"), h("b", {}, val1(c, c.now))), h("dd", {}, h("span", {}, "Entered Value"), h("b", {}, val1(c, c.mine))))),
     other.map(moved)),
-    mine.length ? [button("", { onclick: () => keep(true) }, mine.length > 1 ? "Keep Current Values" : `Keep Current: ${val1(mine[0], mine[0].now)}`), button("primary", { onclick: () => keep(false) }, mine.length > 1 ? "Apply Entered Values" : `Apply Entered: ${val1(mine[0], mine[0].mine)}`)] : close);
+    mine.length ? [press(mine.length > 1 ? "Keep Current Values" : `Keep Current: ${val1(mine[0], mine[0].now)}`, () => keep(true)), press(mine.length > 1 ? "Apply Entered Values" : `Apply Entered: ${val1(mine[0], mine[0].mine)}`, () => keep(false), "primary")] : undefined);
 }
 
 // ---- a new automation (automations_create.js) put on the page, not saved yet; and one taken off it
@@ -569,12 +577,11 @@ const ABOUT = tip("Automations identified by ", h("b", {}, "[package]"), " in th
 function draw() {
   const t = tabbed("automations", [["one", "Record View", null, one], ["side", "Per blueprint", null, side]]);
   const unread = D.unread?.length ? note("warn", "Blueprint Not Available", h("p", {}, `Automations not displayed. Blueprint: ${D.unread.join(", ")}.`)) : null;
-  fill($view, h("div", { class: "autos" }, h("div", { class: "card-title" }, h("h2", {}, counted("Automations", autos.length), infoButton("Automations", ABOUT)), h("div", { class: "card-title-right" }, button("", { onclick: create }, "Create Automation"))), unread, said(), t.bar, t.body)); bar();
-  if (SAID) scrollTo(0, 0);
+  fill($view, h("div", { class: "autos" }, h("div", { class: "card-title" }, h("h2", {}, counted("Automations", autos.length), infoButton("Automations", ABOUT)), h("div", { class: "card-title-right" }, button("", { onclick: create }, "Create Automation"))), unread, t.bar, t.body)); bar();
 }
 // The tab: everything read again each time it opens (`id`: the automation the address names)
 export async function automations(id) {
-  loading(); edits = {}; SAID = null; page.dirty = false;
+  loading(); edits = {}; page.dirty = false;
   let d;
   try { d = await agent("read"); } catch (e) { d = { ok: false, error: reasons(e)[0] }; }
   if (page.current !== "automations") return;
