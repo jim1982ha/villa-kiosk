@@ -1,3 +1,9 @@
+## 0.12.635
+
+- **Priority and Alert Title stand at one place on the Automations page:** first under "Notification", at the top right, for
+  every automation that has them. Some showed them lower, under "Default Values", while nobody had changed them.
+- **The "Per blueprint" table always has its Priority column** for a blueprint with a priority: the channel test had none.
+
 ## 0.12.634
 
 - **Shorter headers on every message.** An alert's title says its number and its state only: "#419-P1, New". Its last line
