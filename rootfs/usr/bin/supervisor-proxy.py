@@ -6883,7 +6883,7 @@ async def announcement_press_handler(request: web.Request) -> web.Response:
     """`{"key", "command"}` — every profile: 200 once the press is on the villa's bus, 409 when no kept announcement
     offers that button (any more), 502 when the villa's system was not reached. The event says who pressed (`by`: the
     signed-in profile's own name, never the page's), as the visit press does: the doorbell's message then says "Opened
-    … on the tablet (Owner)" as its Telegram press names the person (owner, 2026-12-12, one status wording)."""
+    … on the tablet by Owner" as its Telegram press names the person (owner, 2026-12-12, one status wording)."""
     body = await _json_object(request)
     if isinstance(body, web.Response):
         return body

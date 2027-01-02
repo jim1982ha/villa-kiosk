@@ -61,11 +61,11 @@ const line = (id, list = conf) => confirmLine(list.find((c) => c.ticket.id === i
 // ⚠️ OPEN › CLEARED (ON THE WATCH LIST) › CLOSED (owner, 2026-10-31): it said "VESTA confirms by 15:06", read as a next
 // check, and a Cockpit Close said "Closed on …" on a card that was not closed
 const closesAt = (min) => `VESTA closes this record at ${clockTime(NOW + min * 60_000)} if the condition remains normal. If the issue recurs before that time, the same record is reopened.`;
-ck("  ...its line: \"Done on 23/10/2026 14:56 (JM) · VESTA closes this record at 15:06 if all is still well; …\" (the villa's clock)",
-   line("w1") === `Done${on(-2)} (JM) · ${closesAt(8)}` && clockTime(NOW + 8 * 60_000).includes("06"),
+ck("  ...its line: \"Done on 23/10/2026 14:56 by JM · VESTA closes this record at 15:06 if all is still well; …\" (the villa's clock)",
+   line("w1") === `Done${on(-2)} by JM · ${closesAt(8)}` && clockTime(NOW + 8 * 60_000).includes("06"),
    line("w1"));
 ck("  ...a Close in the Cockpit says what was pressed, No Action Needed (never Closed: it is not closed yet), and the profile",
-   line("w2") === `No Action Needed${on(-1)} (Owner) · ${closesAt(9)}`,
+   line("w2") === `No Action Needed${on(-1)} by Owner · ${closesAt(9)}`,
    line("w2"));
 {
   // ⚠️ EVERY CLOSE ALIKE (owner, 2026-10-25): an alert the VESTA Agent cleared itself is watched too, said "Cleared"
@@ -77,7 +77,7 @@ ck("  ...a Close in the Cockpit says what was pressed, No Action Needed (never C
      && confirmLine(c[0]) === `Cleared${on(-1)} · ${closesAt(60)}`, c.map(confirmLine));
 }
 ck("  ...its moment past: at the Agent's next look, never a time gone by",
-   line("w3") === `Done${on(-2)} (JM) · VESTA closes this record at its next check if the condition remains normal.`,
+   line("w3") === `Done${on(-2)} by JM · VESTA closes this record at its next check if the condition remains normal.`,
    line("w3"));
 {
   // its pill says what happens then (owner, 2026-10-31): "Closes 15:06", then "Closes within 5min" once past
@@ -111,9 +111,9 @@ const cards = confirmingCards(conf, { devices, entities, entityMap: {}, resolved
 ck("one card per fault, titled by its device, its fault's title its line (its alert's name its chip), the confirm line under it, no buttons; one about to be watched, its next look its pill",
    cards.length === 4 && cards.every((c) => c.look === "watched" && c.lines.every((l) => l.actions.length === 0))
    && cards.slice(0, 3).every((c) => c.nextCheck?.when) && cards[3].nextCheck?.when === "Closes within 5min" && cards[3].nextCheck?.tip
-   && cards[3].lines[0].closing === `Done${on(-2)} (JM)`
+   && cards[3].lines[0].closing === `Done${on(-2)} by JM`
    && cards[1].title === "door" && cards[1].room === "Hall" && cards[1].lines[0].text === "Door unlocked" && cards[1].lines[0].alertLabel === "#65"
-   && cards[1].lines[0].closing === `Done${on(-2)} (JM)` && cards[1].nextCheck.tip === line("w1").split(" · ")[1], cards[1]);
+   && cards[1].lines[0].closing === `Done${on(-2)} by JM` && cards[1].nextCheck.tip === line("w1").split(" · ")[1], cards[1]);
 {
   // owner, 2026-11-02: two LED Strip cards on Watch, "the same issue being reported in 2 distinct cards"
   const twice = confirmingFaults({ ...EMPTY_FM_DATA, tickets: [watched, doneOn("w6", "lock.door", at(20))] }, CADENCE, NOW);
@@ -133,7 +133,7 @@ ck("  ...drawn by the open issues' own card: marked frame, a check, its device i
    && /hidden=""><span class="announcement-story-line">Done on Telegram \(JM\)\. · /.test(drawn)
    // its alert's name the strip's chip, never its words again (architecture review, 2026-11-05)
    && /<span class="fm-record-number">#65<\/span>/.test(drawn) && /Door unlocked/.test(drawn) && !/#65 ·/.test(drawn) && !/fm-record-who/.test(drawn) && drawn.split("(JM)").length === 2 && /aria-label="Record Information"/.test(drawn)
-   && cardFace(cards[1]).parts[0].who === `Done${on(-2)} (JM)`, drawn.slice(0, 900));
+   && cardFace(cards[1]).parts[0].who === `Done${on(-2)} by JM`, drawn.slice(0, 900));
 // owner, 2026-11-05 ("Status on top", then "state first"): a Watch card's first line says when it closes, with its (i);
 // in between, blue, under a blue strip (owner, 2026-11-22, colour code: it was the brand's green)
 const stripOf = (html) => /class="fm-record-strip strip-moving">[\s\S]*?<div class="fm-record-main"><div class="fm-record-state strip-(\w+)"><span class="fm-record-status">([^<]*)<\/span><span class="info-tip"><button type="button" class="icon-quiet small" aria-label="([^"]*)"/.exec(html);

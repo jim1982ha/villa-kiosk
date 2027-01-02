@@ -187,10 +187,10 @@ export function helpAsked(records: readonly WorkRecord[]): HelpAsked | null {
 }
 
 /** What a card says of its standing Need help, under its buttons on the Inbox and the Tickets tab alike: "🆘 Need help
- *  asked 17:20 (Owner)" (`stamp`: the app's moment, dateText.momentText). Until the VESTA Agent's own line of the
+ *  asked 17:20 by Owner" (`stamp`: the app's moment, dateText.momentText). Until the VESTA Agent's own line of the
  *  escalation it sent arrives in the card's story, which then says it (standingHelp). */
 export function helpLine(h: HelpAsked, stamp: (at: string) => string): string {
-  return `🆘 ${NEED_HELP} requested ${stamp(h.at)}${h.by ? ` (${h.by})` : ""}`;
+  return `🆘 ${NEED_HELP} requested ${stamp(h.at)}${h.by ? ` by ${h.by}` : ""}`;
 }
 
 /**

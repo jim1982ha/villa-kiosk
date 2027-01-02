@@ -104,10 +104,10 @@ function closeOf(t: FmTicket): ClosedFault & { reopen: ReopensAs } {
 
 /** How it was closed, as the Agent's Telegram lines say it: what, when, then who. */
 export function closedWords(c: ClosedFault): string {
-  return `${c.word}${Number.isNaN(c.closedAt) ? "" : ` on ${momentText(c.closedAt)}`}${c.who ? ` (${c.who})` : ""}`;
+  return `${c.word}${Number.isNaN(c.closedAt) ? "" : ` on ${momentText(c.closedAt)}`}${c.who ? ` by ${c.who}` : ""}`;
 }
 
-/** The row's parts: how it was cleared and when, as the Agent's Telegram lines say it ("Done on 25/10/2026 14:10 (JM)",
+/** The row's parts: how it was cleared and when, as the Agent's Telegram lines say it ("Done on 25/10/2026 14:10 by JM",
  *  "Cleared on 25/10/2026 14:10": what, when, then who; owner 2026-10-25: "complete it to mention the clear time"),
  *  and its pill — the card's one pill (RecordCard CheckPill: the same refresh icon, owner 2026-11-01, this being its next
  *  check, the one that closes it): `when` its words ("Closes 15:06", once past "Closes

@@ -420,7 +420,7 @@ export interface CardLine {
   /** VESTA's message of its alert, joined to it once (messagesModel issueAsTold): its words drawn in the line, the
    *  line named by the message's title. Absent on a line VESTA holds no message for, and before the join. */
   told?: Announcement;
-  /** Its who line when the record itself says how it ended (the villa's own visit card: "Done on Telegram on … (Jm)",
+  /** Its who line when the record itself says how it ended (the villa's own visit card: "Done on Telegram on … by Jm",
    *  messagesModel.villaAlertCards), in place of a move's; absent everywhere else. */
   who?: string;
   /** Its own pill on its header, on a card of several whose pill says another check: "checked live" for a problem
@@ -455,7 +455,7 @@ export interface CardView {
   /** A ticket's card: what the ticket is about, its own title, said under its strip, which names the device
    *  (ticketCard); absent when the strip says it already (a ticket naming no device). */
   about?: string;
-  /** A watched card's two halves (fm/faultConfirm.confirmParts): its compact row says "Done on 25/10/2026 14:10 (JM)" in its text and
+  /** A watched card's two halves (fm/faultConfirm.confirmParts): its compact row says "Done on 25/10/2026 14:10 by JM" in its text and
    *  "Closes 15:06" in its pill. */
   watched?: { did: string; when: string; tip: string };
   title: string;
@@ -583,7 +583,7 @@ export function cockpitCard(group: AttentionGroup, cadence: AgentCadence | null,
 
 /** ⚠️ A CLEARED FAULT VESTA STILL WATCHES IS NOT AN OPEN ISSUE (owner, 2026-10-23: never counted as a problem; its own
  *  Watch section since 2026-10-28). Its card, one per fault: titled by its device and its room as an open issue's is,
- *  its fault's title as its line and "Done on 25/10/2026 14:10 (JM)" under it, "Closes 15:06" in its pill — no buttons
+ *  its fault's title as its line and "Done on 25/10/2026 14:10 by JM" under it, "Closes 15:06" in its pill — no buttons
  *  (it is cleared). Only the faults whose device `may` be shown: the
  *  profile's own predicate for problems (VillaAttention.raises), passed by config/cockpitIssues, the one caller;
  *  `confirming`: what fm/faultStanding puts on Watch. */

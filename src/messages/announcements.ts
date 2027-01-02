@@ -5,8 +5,9 @@
 // is kept, with or without the VESTA Agent, whatever Telegram did with it.
 //
 // An announcement's text is the VESTA message layout (custom_templates/vesta_message.jinja, written by the Agent's
-// message_format): "<b>title</b>\nTo: roles\n<blockquote>text</blockquote>\n\nStatus:\n<blockquote><i>status</i>
-// </blockquote>" — or plain text when the layout is missing. Read here into its parts, never shown as HTML.
+// message_format): "<b>title</b>\n<blockquote>text</blockquote>\n<blockquote><i>status (Owner and FM)</i></blockquote>"
+// — or plain text when the layout is missing; one kept from before says whom in its title, or on a "To:" line
+// (readLayout). Read here into its parts, never shown as HTML.
 
 import { answerSaid } from "@/utils/storeSave";
 import { CHAT_LANGUAGES } from "./recipients";
@@ -27,7 +28,8 @@ export interface Announcement {
    *  time of a villa visit's card, whatever step or press came after; absent on a record never rewritten. */
   since?: string;
   title: string;
-  /** Who it is for, as the layout says it ("Owner & FM"); empty when it does not. */
+  /** Who it is for, as the layout says it ("Owner and FM"; "Owner & FM" before 2027-01-02); empty when it does not (one
+   *  role's message). Kept apart, on no screen: whom Telegram sent it to, never who is looking (owner, 2026-10-29). */
   to: string;
   text: string;
   /** The layout's bottom line ("⚠️ New alert", "✅ Cleared on 28/10/2026 14:05."); empty when there is none. */
@@ -87,7 +89,7 @@ export interface Announcement {
 
 /** A villa visit card's facts, as the villa's blueprint sends them (critical_presence_guard's `card`): its title, its
  *  stage (agent-contract.json stageMarks' keys), its bottom line as Telegram shows it without "monitoring until"
- *  ("⚠️ New alert", "✅ Done on Telegram at 07:12 (Jm)"), its first send and until when it is monitored (ISO; empty: none
+ *  ("⚠️ New alert", "✅ Done on Telegram at 07:12 by Jm"), its first send and until when it is monitored (ISO; empty: none
  *  said), its lines, the strongest step's room. */
 export interface VillaCardFields { title: string; stage: string; status: string; since: string; until: string; lines: string[]; room: string }
 
@@ -215,7 +217,8 @@ export const incidentKey = (n: number): string =>
 /** What "Full-screen announcements" offers (Settings › Messages): each title the add-on keeps, once, in order, without
  *  the ones already `picked`. The villa's own words, never named in code. Pure: tests/oracles/announcements.mjs. */
 export function announcedTitles(kept: readonly Announcement[], picked: readonly string[]): string[] {
-  return [...new Set(kept.map((a) => a.title))].filter((t) => t && !picked.includes(t)).sort((x, y) => x.localeCompare(y));
+  const had = picked.map((t) => titleAlone(t).title);
+  return [...new Set(kept.map((a) => a.title))].filter((t) => t && !had.includes(t)).sort((x, y) => x.localeCompare(y));
 }
 
 /** How long a new announcement stays on screen as a notice: the notices' one time (components/hud/Notice "passes"). */
@@ -248,7 +251,8 @@ interface HowShown { fullScreenMs: number | null; noticeMs: number }
  * tests/oracles/announcements.mjs.
  */
 export function noticeFor(a: Announcement, s: ShowSettings, { rewrite = false } = {}): HowShown {
-  const picked = s.fullScreen.find((f) => f.title === a.title);
+  // a title picked before 2027-01-02 may hold the roles ("🔔 Visitor at Gate A, Owner & FM"): the same announcement
+  const picked = s.fullScreen.find((f) => titleAlone(f.title).title === a.title);
   const full = picked && s.ringsFullScreen && !rewrite && !isOver(a);
   return full ? { fullScreenMs: picked.seconds * 1000, noticeMs: 0 } : { fullScreenMs: null, noticeMs: ANNOUNCEMENT_NOTICE_MS };
 }
@@ -285,7 +289,39 @@ const escaped = (w: string): string => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const STATUS_LINE = new RegExp(`\\n\\s*${escaped(AGENT_CONTRACT.layout.status)}\\s*\\n`);
 const TO_LINE = new RegExp(`^\\s*${escaped(AGENT_CONTRACT.layout.to)}\\s*(.*)$`, "m");
 
-/** An announcement's text read into its parts. Pure: tests/oracles/announcements.mjs drives it. */
+/** A role as a message names it, in any of its words; roles joined in today's form and the one before. */
+const ROLE_NAMES = [...new Set(Object.values(AGENT_CONTRACT.profiles as Record<string, unknown>).flatMap((p) => {
+  const r = p && typeof p === "object" ? (p as { label?: unknown; short?: unknown }) : {};
+  return [r.label, r.short].filter((w): w is string => typeof w === "string" && w !== "");
+}))].map(escaped).join("|");
+const JOINED = `(?:${ROLE_NAMES})(?:(?:${escaped(AGENT_CONTRACT.layout.and)}|${escaped(AGENT_CONTRACT.layout.andBefore)})(?:${ROLE_NAMES}))`;
+/** ", Owner & FM" at a title's end (before 2027-01-02; "digest", "log": a priority that reaches nobody, dropped). */
+const TITLE_ROLES = new RegExp(`, (${JOINED}*|digest|log)$`);
+/** " (Owner and FM)" at a bottom line's end, before its full stop: several roles, never the "(Owner)" who pressed before. */
+const LAST_ROLES = new RegExp(` \\((${JOINED}+)\\)(\\.?)$`);
+const RECIPIENTS_LINE = new RegExp(`^${escaped(AGENT_CONTRACT.layout.recipients)}\\s*(${JOINED}+)$`);
+
+/** A title without the state and the roles the layout wrote after it, and those roles: "🔔 Visitor at Gate A, Closed",
+ *  "🔔 Visitor at Gate A, Owner & FM (closed)" → "🔔 Visitor at Gate A". Pure: tests/oracles/announcements.mjs. */
+export function titleAlone(title: string): { title: string; to: string } {
+  const { closed, closedBefore } = AGENT_CONTRACT.layout;
+  const end = [closed, closedBefore].find((w) => title.endsWith(w));
+  const said = end ? title.slice(0, -end.length) : title;
+  const to = TITLE_ROLES.exec(said);
+  return { title: to ? said.slice(0, to.index) : said, to: to ? to[1] : "" };
+}
+
+/** A bottom line without its recipients, and them ("Cleared at 19:05 (Owner and FM)." → "Cleared at 19:05."). */
+function lastLine(line: string): { status: string; to: string } {
+  const whole = RECIPIENTS_LINE.exec(line);
+  if (whole) return { status: "", to: whole[1] };
+  const m = LAST_ROLES.exec(line);
+  return m ? { status: line.slice(0, m.index) + m[2], to: m[1] } : { status: line, to: "" };
+}
+
+/** An announcement's text read into its parts, in the form of any date: whom in the bottom line (since 2027-01-02), in
+ *  the title (since 2026-12-08) or on a "To:" line, its bottom line the last quote in italics or what follows "Status:".
+ *  Pure: tests/oracles/announcements.mjs drives it. */
 export function readLayout(message: string): Pick<Announcement, "title" | "to" | "text" | "status"> {
   const [head, tail = ""] = message.split(STATUS_LINE);
   const title = /<b>([\s\S]*?)<\/b>/i.exec(head);
@@ -295,8 +331,11 @@ export function readLayout(message: string): Pick<Announcement, "title" | "to" |
     return { title: first, to: "", text: cardWords(rest.join("\n")), status: "" };
   }
   const to = TO_LINE.exec(head.replace(title[0], ""));
-  const quotes = [...head.matchAll(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi)].map((m) => plain(m[1]));
-  return { title: plain(title[1]), to: to ? plain(to[1]) : "", text: cardWords(quotes.filter(Boolean).join("\n")), status: plain(tail) };
+  const raw = [...head.matchAll(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi)].map((m) => m[1]);
+  const italic = !tail && raw.length > 0 && /^\s*<i>/i.test(raw[raw.length - 1]) ? plain(raw.pop()!) : "";
+  const named = titleAlone(plain(title[1])), last = named.to || to ? { status: italic, to: "" } : lastLine(italic);
+  return { title: named.title, to: to ? plain(to[1]) : named.to || last.to,
+    text: cardWords(raw.map(plain).filter(Boolean).join("\n")), status: tail ? plain(tail) : last.status };
 }
 
 /** ⚠️ A MESSAGE'S CARD: ITS NAME, THEN THE REST (owner, 2026-11-05): VESTA's title is a sentence or two; its card's strip
@@ -371,7 +410,7 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 
 /**
  * One of VESTA's cards as the add-on keeps it (agent-contract.json `vestaMessage`), read as an announcement so every
- * screen draws it the way it draws the villa's: its title as Telegram heads it ("#91-P2 (new)"), "To:", its alert's
+ * screen draws it the way it draws the villa's: its title as Telegram heads it ("#91-P2, New"), whom it is for, its alert's
  * words, its Status story and bottom line, its snapshot, its buttons (ticket 22 of "One inbox": pressed on the
  * tablet as on Telegram, vestaButtons). null for anything this build cannot read. Pure: tests/oracles/messages_model.mjs.
  */

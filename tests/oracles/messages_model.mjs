@@ -343,7 +343,7 @@ const opened = draw(h(NoteDetail, { announcement: weekly, canOpenPage: true }));
 // (issueAsTold), and the row, the opened card and the Watch card read the same lines.
 {
   const { AttentionCard, CockpitAttentionRow } = await import("@/components/cockpit/IssueCard");
-  const { issueAsTold, messageOfLine } = await import("@/messages/messagesModel");
+  const { issueAsTold, messageOfLine, toldTitle } = await import("@/messages/messagesModel");
   const { elements, guardsOf, parseTsx } = await import("../consistency/jsx.mjs");
   const alert = parseVestaMessage({ seq: 30, key: "incident:92", title: "#92-P2 (new)", to: "To: Facility manager",
     body: "The pool pump stopped.", status: ["⚠️ New alert"],
@@ -404,12 +404,17 @@ const opened = draw(h(NoteDetail, { announcement: weekly, canOpenPage: true }));
     { key: "fault:t1", text: "In Progress: #100-P1 · Outdoor entrance lock is missing",
       story: [{ at: "2026-11-01T08:00:00+08:00", note: "Ticket Opened in the Cockpit" }], alertNumber: 100, closing: null },
     { key: "night:x", text: "Battery low", story: [], closing: null }], status: [{ text: "Missing", tone: "tone-warn" }, { text: "In Progress", tone: "tone-warn" }] });
+  // owner, 2027-01-02: "#100-P1, Existing"; the forms kept from before read the same
+  ck("a title's state is never drawn beside its alert's name, in any form sent",
+     ["#100-P1, New", "#100-P1, Existing", "#100-P1, Escalation", "#100-P1, Cleared", "#100-P1, Closed", "#100-P1 (existing)",
+       "#100-P1, Owner & FM (closed)"].every((t) => { const r = toldTitle(t, 100); return r.name === "#100-P1" && r.words === ""; })
+     && toldTitle("#100-P1 · Pump stopped", 100).words === "Pump stopped");
   const msg100 = parseVestaMessage({ seq: 40, key: "incident:100", title: "#100-P1 (existing)", to: "To: Owner",
     body: "The outdoor entrance lock is missing.", status: ["⚠️ New alert"], buttons: [] });
   const msg92 = parseVestaMessage({ seq: 41, key: "incident:92", title: "#92-P2 (cleared)", to: "To: Owner",
     body: "The pool pump runs again.", status: ["✅ Cleared"], buttons: [] });
   const pumpWatch = card("watched:p", { look: "watched", lines: [{ key: "fault:p", text: "#92-P2 · Pool pump stopped",
-    story: [], alertNumber: 92, closing: "Done on 01/11/2026 09:00 (JM)" }] });
+    story: [], alertNumber: 92, closing: "Done on 01/11/2026 09:00 by JM" }] });
   const v = messagesView({ open: [lock], watched: [pumpWatch], announcements: [msg100, msg92], filter: "issues", selected: null });
   const words = (html, cls) => (html.match(new RegExp(`class="${cls}">([^<]*)<`)) ?? [])[1];
   const lines = (html) => [...html.matchAll(/class="cockpit-attention-sub-title">([^<]*)</g)].map((m) => m[1]);
@@ -990,11 +995,11 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
      && /Status<\/button>[\s\S]*Seen at Parking, 07:09[\s\S]*Garden Door opened, 07:10/.test(openHtml), openHtml);
   const done_ = parseAnnouncement({ seq: 53, at: "2026-11-07T07:12:00+08:00", key: "visit:example-1", since: step1.at,
     message: layout("Garden Door opened while the villa is empty", ["Seen at Parking, 07:09", "Garden Door opened, 07:10"],
-      "✅ Done on Telegram on 07/11/2026 07:12 (Jm)"), photos: [] });
+      "✅ Done on Telegram on 07/11/2026 07:12 by Jm"), photos: [] });
   const doneCard = villaAlertCards([done_]).closed[0];
   const doneHtml = draw(h(AttentionCard, { card: doneCard, onOpenEntity: () => {} }));
   ck("  ...answered: the closed stage's word, the answer who moved it (its (?)), its time still the first send's",
-     cardStrip(doneCard).status.map((x) => x.text).join() === "Resolved" && doneCard.lines[0].who === "Done on Telegram on 07/11/2026 07:12 (Jm)"
+     cardStrip(doneCard).status.map((x) => x.text).join() === "Resolved" && doneCard.lines[0].who === "Done on Telegram on 07/11/2026 07:12 by Jm"
      && cardFace(doneCard).parts[0].who === doneCard.lines[0].who && !/Done on Telegram/.test(doneHtml) && rowWhen(doneCard) === momentText(step1.at)
      && doneCard.lines[0].actions.length === 0, [cardStrip(doneCard), doneHtml]);
   // owner, 2026-11-07: a visit card kept before 2.496.742 (no `since`) showed its close, 07:16, for its first send, 07:09
