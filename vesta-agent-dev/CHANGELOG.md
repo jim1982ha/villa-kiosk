@@ -1,3 +1,12 @@
+## 0.12.637
+
+- **Create Automation, on the Automations page:** choose a blueprint and a name, and start from the default values or from the
+  settings of another automation. It is active once saved.
+- **Delete Automation, at the bottom of each automation:** it stops at once, and its open alert closes within a few minutes.
+  Both can be reversed in Overview › Change Log.
+- **A save is blocked while a required field is empty,** also when you change the mode of an existing automation: without its
+  "Undesired States", for example, it would never send an alert.
+
 ## 0.12.636
 
 - **The Automations page shows only the settings that apply.** Change a mode (State, Number, Sun...) or a switch (Live Photo,
