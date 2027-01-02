@@ -115,7 +115,7 @@ class FaultOffers:
             return await self._say(p, press_answer("fault_declined_line", p.lang, name=p.person.name))
         try:
             await self.tickets.create(offer["title"], offer.get("entity_id"), offer.get("note"),
-                                      document=offer.get("document"))
+                                      document=offer.get("document"), request=f"offer:{offer['id']}")
         except Exception as e:  # noqa: BLE001
             self.state.release_ticket_offer(offer["id"])            # the button still works
             log.warning("The offered fault could not be created (%s)", type(e).__name__)

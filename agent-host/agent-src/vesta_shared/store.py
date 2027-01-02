@@ -166,6 +166,9 @@ class Notes:
     # each change of words searched and replaced the old ones at every showing. Written by Problems.person_done, gone
     # when the alert opens again (alert_watch.RUN_NOTES)
     CLOSED_BY = "closed_by"
+    # a person answered this run of the alert, kept when that run opens again (still there after a Done, worse after a
+    # "Not a problem", its fault reopened): its `reply` and its close go then (`answered` is the one reading)
+    ANSWERED = "answered_run"
     # the alert's claim, on an alert the desk opened for a Need help on a fault that had none (a night-check finding, a
     # person's ticket): what it stands for, "task:<id>" or "kiosk:<ticket id>" — its close closes that too
     HELP_OF = "help_of"
@@ -178,6 +181,39 @@ def notes_of(inc) -> dict:
     except (TypeError, ValueError):
         return {}
     return p if isinstance(p, dict) else {}
+
+
+def answered(inc) -> bool:
+    """Did a person answer this run of incident `inc`, in any way and any place: Done, No action needed, Not a problem,
+    Need help, Open Ticket, on Telegram, in VESTA or on the villa's own card of a visit? An alert that ended by itself is
+    not answered; one a person's Need help opened (Notes.HELP_OF) is that person's."""
+    inc = dict(inc)
+    if inc.get("state") == Incident.DONE or inc.get("reply"):
+        return True
+    p = notes_of(inc)
+    visit = p.get(Notes.VISIT)
+    return bool(p.get(Notes.ANSWERED) or p.get(Notes.KIOSK_HELP) or p.get(Notes.HELP_OF)
+                or (isinstance(visit, dict) and visit.get("answered")))
+
+
+def only_held(inc) -> bool:
+    """Was this run of incident `inc` only held back (Incident.HELD: expected, or listed on its cause's alert), nobody
+    ever asked?"""
+    inc = dict(inc)
+    if inc.get("state") != Incident.HELD and not notes_of(inc).get(Notes.HELD):
+        return False
+    asked = inc.get("asked_at")
+    return not asked or before(asked, inc.get("reopened_at") or inc["opened_at"])
+
+
+def open_seconds(task: dict) -> float | None:
+    """How long closed task `task` was really open: each of its openings, never the time between a close and a
+    reopening. None while it is open. A task reopened before its openings were kept (`open_before_s`, 2027-01-02) counts
+    from its last reopening."""
+    end, start = moment(task.get("done_at")), moment(task.get("reopened_at") or task.get("created_at"))
+    if end is None or start is None:
+        return None
+    return float(task.get("open_before_s") or 0) + max((end - start).total_seconds(), 0.0)
 
 
 def entity_names(entities, entity_id) -> list[str]:
@@ -246,6 +282,9 @@ class Store:
                     "last_closed_at"):
             if col not in cols:
                 self.db.execute(f"ALTER TABLE tasks ADD COLUMN {col} TEXT")
+        # open_before_s: how long it was open before its latest reopening (open_seconds)
+        if "open_before_s" not in cols:
+            self.db.execute("ALTER TABLE tasks ADD COLUMN open_before_s REAL")
         # close_fact: a person's close kept as what happened (message_format.close_fact: which button, where, who), worded
         # when shown (Problems.done_where, note_said), kept when it opens again as close_note is (architecture review
         # 2026-12-19, item 3: "Done in the VESTA UI" read "Done in the Cockpit" once the place had a new name)
@@ -499,7 +538,7 @@ class Store:
 
     def reopen_incident(self, iid: int, at: str, message: str | None = None) -> None:
         """Incident `iid`, closed, open again at `at`: the run that ended is kept as an occurrence (opened, closed, how,
-        its own words `message`, how many alerts it counted); runs older than runs_kept_days() go. The new run counts
+        its own words `message`, how many alerts it counted, whether a person answered it or it was only held); runs older than runs_kept_days() go. The new run counts
         its own alerts from one, seen last at `at`.
 
         ⚠️ A RUN COUNTS ITS OWN (owner, 2026-11-06, #125-P1: "6 times since 18:20" in a run reopened at 18:34): the count
@@ -508,15 +547,18 @@ class Store:
         cutoff = moment(at) - timedelta(days=self.runs_kept_days())
         past = [o for o in json.loads(inc.get("occurrences") or "[]") if before(cutoff, o["opened_at"], or_same=True)] + [
             {"opened_at": inc.get("reopened_at") or inc["opened_at"], "closed_at": inc.get("closed_at"), "state": inc.get("state"),
-             "count": inc.get("count"), **({"message": message} if message else {})}]
+             "count": inc.get("count"), "answered": answered(inc), "held": only_held(inc), **({"message": message} if message else {})}]
         self.update_incident(iid, closed_at=None, reply=None, reopened_at=at, occurrences=json.dumps(past), count=1,
                              last_seen_at=at)
+        self.note(iid, drop=(Notes.ANSWERED,))                   # the run that ended was answered, not this one
 
     def incident_occurrences(self, since=None, until=None) -> list[dict]:
         """Every run of every incident as its own row — an incident reopened "Back again" is as many alerts as it had
         runs (architecture review 24: 145 drops in a week read as one alert, opened on the 1st): the earlier runs with
         their own opening, closing and outcome, the current one as the incident row says it. `since`, `until`: only the
-        runs that opened from the one and before the other (a stored moment or a datetime).
+        runs that opened from the one and before the other (a stored moment or a datetime). Each says whether a person
+        answered it (`answered`) and whether it was only held, nobody asked (`held`); a run that ended before these were
+        kept is answered when it ended by a person's close.
 
         ⚠️ THE PERIOD IS JUDGED HERE, BY THE MOMENT (architecture review, 2027-01-01): a visit's moment is stored in the
         villa's time, an alert's in UTC, and the report compared them as text with its bounds: a break-in of Sunday
@@ -529,8 +571,10 @@ class Store:
                 if o.get("message"):
                     payload = json.dumps({**json.loads(payload or "{}"), "message": o["message"]})
                 out.append({**i, "opened_at": o["opened_at"], "closed_at": o.get("closed_at"), "state": o.get("state"),
-                            "reply": None, "payload": payload})
-            out.append({**i, "opened_at": i.get("reopened_at") or i["opened_at"]})
+                            "reply": None, "payload": payload, "held": bool(o.get("held")),
+                            "answered": bool(o.get("answered", o.get("state") == Incident.DONE))})
+            out.append({**i, "opened_at": i.get("reopened_at") or i["opened_at"], "answered": answered(i),
+                        "held": only_held(i)})
         return sorted((r for r in out if (since is None or before(since, r["opened_at"], or_same=True))
                        and (until is None or before(r["opened_at"], until))), key=lambda r: moment_key(r["opened_at"]))
 
@@ -540,7 +584,8 @@ class Store:
 
     def incident_counts(self, since_iso: str) -> dict[str, int]:
         """{rule: how many times it alerted since `since_iso`}, every run counted, in one read of the incidents still
-        open or touched since then."""
+        open or touched since then. (The retune proposal counts the unanswered ones of each device, the desk's `unanswered`:
+        this stays for an alert desk edited on a villa before 2027-01-02.)"""
         counts: dict[str, int] = {}
         # the rows to look at, by their text and a day wider than asked (a moment's zone moves it less than a day); which
         # runs count, by the moment
@@ -584,9 +629,13 @@ class Store:
                     at: str | None = None) -> None:
         """Open again (`by`: the person who reopened its fault in the Kiosk, `at` when the Kiosk recorded it — now when
         not said; None: its problem came back), `note` what its fault's reopening says (Problems.card). A person's
-        reopening is untold until a skill tells someone (reopening_told)."""
+        reopening is untold until a skill tells someone (reopening_told). The time it was open until now is kept
+        (open_seconds)."""
+        at, was = at or _now(), self.task(task_id) or {}
+        so_far = open_seconds({**was, "done_at": was.get("done_at") or at}) or 0.0
         self.db.execute("UPDATE tasks SET status='open', done_at=NULL, summary=?, reopened_at=?, reopened_by=?, reopen_note=?, "
-                        "reopen_told_at=NULL WHERE id=?", (summary, at or _now(), by, note or None, task_id))
+                        "reopen_told_at=NULL, open_before_s=? WHERE id=?",
+                        (summary, at, by, note or None, so_far, task_id))
         self.db.commit()
 
     def untold_reopenings(self) -> list[dict]:
@@ -644,9 +693,12 @@ class Store:
     # proposals -------------------------------------------------------------
     def add_proposal(self, kind: str, title: str, detail: str, benefit: str) -> int:
         """A proposal, once by its title, whatever its answer: one the owner ignored is never made again (owner,
-        2026-10-13, /proposal) — "later" keeps it open, so it is shown again."""
-        r = self.db.execute("SELECT id FROM proposals WHERE title=? ORDER BY id DESC", (title,)).fetchone()
+        2026-10-13, /proposal) — "later" keeps it open, so it is shown again, with its detail as it stands now."""
+        r = self.db.execute("SELECT id, status, detail FROM proposals WHERE title=? ORDER BY id DESC", (title,)).fetchone()
         if r:
+            if r["status"] == "open" and r["detail"] != detail:
+                self.db.execute("UPDATE proposals SET detail=? WHERE id=?", (detail, r["id"]))
+                self.db.commit()
             return r["id"]
         c = self.db.execute("INSERT INTO proposals (kind, title, detail, benefit, created_at) VALUES (?,?,?,?,?)",
                             (kind, title, detail, benefit, _now()))

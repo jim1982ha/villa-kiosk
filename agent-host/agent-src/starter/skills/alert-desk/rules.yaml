@@ -124,7 +124,7 @@ behaviour:
   one_cause_minutes: 60        # Period in which equipment stopped by a restart is listed on the restart alert before a separate alert is created.
   reading_moved_percent: 20    # Minimum change in the reading of a repeated alert for an update of the alert card.
   villa_silent_minutes: 30     # Period without contact with the villa's system before a P1 alert is created.
-  alert_fatigue_per_month: 20  # Maximum number of unanswered alerts per automation before a threshold review is proposed.
+  alert_fatigue_per_month: 20  # Maximum number of unanswered alerts per device of an automation before a threshold review is proposed.
   reopen_hours: 4              # Period after closure in which a recurring alert reopens the existing incident.
   clear_minutes: 10            # Period without the alert condition required for closure of the alert.
   same_time_minutes: 30        # Tolerance before and after the start time of a visit for comparison with earlier alerts.

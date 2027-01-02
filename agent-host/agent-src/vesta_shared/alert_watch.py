@@ -35,7 +35,7 @@ from datetime import datetime, timedelta, timezone
 from .alert_routes import PRIORITIES
 from .close_kind import Close
 from .limits import limit
-from .store import Notes, Store, alerted_states, notes_of
+from .store import Notes, Store, alerted_states, answered, notes_of
 from .timeutil import moment
 
 #: The read-again a person's close waits for (the desk's seen_again): who closed it and how, as it says it
@@ -485,8 +485,10 @@ def lasted(store: Store, inc) -> None:
 def reopened(store: Store, iid: int, notes: dict | None = None, **fields) -> dict:
     """THE reopening's notes: closed incident `iid` open again — `notes` and its columns `fields` written, and what the
     run that ended kept goes (RUN_NOTES: its clearing, its "Not a problem", its read-again). Its notes as written.
-    Whichever way: back (came_back), still there after a close (not_over), reopened in the Cockpit (Problems)."""
-    return store.note(iid, notes, drop=RUN_NOTES, **fields)
+    The same run goes on: still there after a close (not_over), worse (risen), reopened in the Cockpit (Problems); a
+    person's answer to it stays known (Notes.ANSWERED) though its reply goes. A new run: came_back."""
+    kept = {Notes.ANSWERED: True} if answered(store.incident(iid)) else {}
+    return store.note(iid, {**(notes or {}), **kept}, drop=RUN_NOTES, **fields)
 
 
 def came_back(store: Store, iid: int, ev: dict, now_iso: str) -> dict:

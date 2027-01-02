@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import time
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -368,6 +369,7 @@ class Toolbox:
         # approvals.Approvals.ask, a message through Outcome.carry_out — never a send of this class's own
         self.ask = ask
         self.ticket = ticket
+        self.run_id = inv or secrets.token_hex(8)      # this run's faults: one asked again is the same (create_ticket)
         self.carry_out = carry_out
         self.start_job = start_job
         self.server_tools = {t["name"]: t for t in server_tools}
@@ -734,7 +736,8 @@ class Toolbox:
                 return _ok("Offered, NOT created: a button under your answer lets the person create it. Never say it "
                            "was created; you may say they can create it with the button.")
             try:
-                await self.ticket(title=title[:fault_title_chars()], entity_id=ent, note=note)
+                await self.ticket(title=title[:fault_title_chars()], entity_id=ent, note=note,
+                                  request=f"run:{self.run_id}:{ent}:{title}")
             except KioskError as e:
                 # the Kiosk's own words, so the person hears why (not "KioskError")
                 return _err(f"The Kiosk did not record the fault: {e}.")

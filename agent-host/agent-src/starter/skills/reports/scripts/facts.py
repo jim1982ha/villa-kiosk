@@ -65,7 +65,7 @@ from vesta_shared.asleep import last_value, read_states, unheard  # noqa: E402  
 from vesta_shared.retention import days_words  # noqa: E402  (how long the villa's system keeps detail, in words)
 from vesta_shared.past import automation_run, unread  # noqa: E402  (one reading of "a rule ran"; the one "could not be read whole")
 from vesta_shared.critical import run_when  # noqa: E402  (a rule's "When this rule runs": one reading)
-from vesta_shared.store import Notes, notes_of  # noqa: E402  (an alert's notes: one reader)
+from vesta_shared.store import Notes, notes_of, open_seconds  # noqa: E402  (an alert's notes, how long a task was open: one reader)
 from playbook import (  # noqa: E402  (the clues and the one list of what needs doing)
     MissingParameter, _num, battery_pct, clues, todo)
 
@@ -403,8 +403,9 @@ def s_kpis_month(c: Ctx) -> dict:
     inc = c.incidents()
     done = [t for t in c.store.tasks(None) if t.get("done_at") and c.start <= villa_date(t["done_at"], c.Z) <= c.end]
     made = [t for t in c.store.tasks(None) if t.get("created_at") and c.start <= villa_date(t["created_at"], c.Z) <= c.end]
-    days = [(datetime.fromisoformat(t["done_at"]) - datetime.fromisoformat(t["created_at"])).total_seconds() / 86400
-            for t in done if t.get("created_at")]
+    # only the days it was really open (owner, 2027-01-02): closed on the 1st, reopened on the 29th and closed on the 30th
+    # read 29 days
+    days = [s / 86400 for t in done if t.get("created_at") and (s := open_seconds(t)) is not None]
     nm = c.cfg.get("not_measured_yet") or {}
     return {"kwh": _r(c.energy.get("total_kwh")), "vs_prev_pct": _r(c.energy.get("total_vs_prev_pct")),
             "cost": c.energy.get("total_cost"), "currency": c.energy.get("currency"),

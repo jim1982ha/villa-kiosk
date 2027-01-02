@@ -96,7 +96,7 @@ function say(a, k) {
   if (f.t === "entity") { const l = arr(v); return l.length ? shortNames(a, l[0]) + (l.length > 1 ? ` and ${l.length - 1} more` : "") : "no device selected"; }
   if (f.t === "number") return `${v}${+v === 1 ? glue(unitOf(a, k)).replace(/s$/, "") : glue(unitOf(a, k))}`;
   if (f.t === "time") return String(v).slice(0, 5);
-  if (k === "bad_states") return same(arr(v), ["on"]) ? "detected" : arr(v).join(", ");
+  if (k === "bad_states") return same(arr(v), ["on"]) ? "detected" : arr(v).join(", ") || "in no state defined";
   if (/weekday/.test(k)) return arr(v).map((d) => DAYS[d] || d).join(" and ");
   if (k === "vesta_priority") {
     // "follow" in the blueprint's own words when it means something else ("All channels": the channel test)
@@ -122,8 +122,8 @@ const SAY = {
   critical_watchdog: () => "When {critical_entities} is offline for {grace_period}, send {alert_label} as {vesta_priority}.",
   critical_battery: () => "{weekday} at {check_time}, when a battery is under {threshold}, send {alert_label} as {vesta_priority}.",
   critical_system: () => "When the villa's system restarts, wait at most {settle_delay}, then send {alert_label} as {vesta_priority}.",
-  critical_presence_guard: () => "While the villa is empty, when {trigger_entities} detects presence, send {alert_label} as {vesta_priority}. Close the visit after {clear_for}.",
-  roi_condition: (a) => ({ numeric: "When {watched_entities} is set {numeric_direction} {numeric_threshold}", sun: val(a, "sun_after") ? "When {watched_entities} is on after sunrise" : "When {watched_entities} is on in daylight", time_window: "When {watched_entities} is on or open from {window_after} to {window_before}" })[val(a, "mode")] + " for {min_duration}, add it to the report under {report_bucket}.",
+  critical_presence_guard: (a) => "While the villa is empty, when {trigger_entities} detects presence, send {alert_label} as {vesta_priority}." + (counts(a, "clear_for") ? " Close the visit after {clear_for}." : ""),
+  roi_condition: (a) => ({ state: "When {watched_entities} is {undesired_state}", numeric: "When {watched_entities} is set {numeric_direction} {numeric_threshold}", sun: val(a, "sun_after") ? "When {watched_entities} is on after sunrise" : "When {watched_entities} is on in daylight", time_window: "When {watched_entities} is on or open from {window_after} to {window_before}" })[val(a, "mode")] + " for {min_duration}, add it to the report under {report_bucket}.",
   roi_idle_load: () => "When {load_entities} runs for {min_duration} while {occupancy_entities} detects no presence, add it to the report under {report_bucket}.",
   roi_runtime_cap: (a) => "When {load_entities} runs for {max_runtime} without a break, send " + sent(a) + " as {vesta_priority}.",
   roi_schedule_overrun: () => "When {power_sensor} stays above {power_threshold} for {min_duration} outside {schedule_entity}, add it to the report under {report_bucket}.",
@@ -146,30 +146,25 @@ function short(a) {
   return line[0].toUpperCase() + line.slice(1);
 }
 
-// ---- which settings count in the mode chosen (the others are the blueprint's other modes)
-function counts(a, k) {
-  if (a.b === "critical_condition") {
-    if (k === "bad_states") return !num(a);
-    if (["direction", "threshold", "clear_margin", "second_priority"].includes(k)) return num(a);
-    if (["second_threshold", "second_label"].includes(k)) return num(a) && second(a);
-  }
-  if (a.b === "critical_schedule") {
-    const m = val(a, "watchdog_mode");
-    if (k === "expected_schedule") return m === "schedule";
-    if (["last_run_tracker", "max_days_since_run", "check_time"].includes(k)) return m === "min_run_frequency";
-    if (k === "duration_offline") return m !== "min_run_frequency";
-  }
-  if (a.b === "roi_condition") {
-    const m = val(a, "mode");
-    if (k === "undesired_state") return m === "state";
-    if (/^numeric_/.test(k)) return m === "numeric";
-    if (/^sun_/.test(k)) return m === "sun";
-    if (/^window_/.test(k)) return m === "time_window";
-  }
-  if (a.b === "critical_device_schedule" && /^night_|^meters$|^running_above$/.test(k)) return !!val(a, "keep_off");
-  return true;
-}
+// ---- which settings apply: a setting that depends on another, and the values of the other for which its blueprint reads it.
+// It then stands in its own section, filled or not; otherwise it is not on the page at all (owner, 2027-01-02)
+const is = (...l) => (v) => l.includes(v), filled = (v) => arr(v).filter(Boolean).length > 0;
+const WHEN = {
+  critical_condition: [["alert_mode", is("state"), "bad_states"], ["alert_mode", is("numeric"), "direction threshold clear_margin second_priority"], ["second_priority", (v) => !!v && v !== "none", "second_threshold second_label"]],
+  critical_schedule: [["watchdog_mode", is("schedule"), "expected_schedule"], ["watchdog_mode", is("min_run_frequency"), "last_run_tracker max_days_since_run check_time"], ["watchdog_mode", is("infra", "schedule"), "duration_offline"]],
+  critical_device_schedule: [["keep_off", Boolean, "night_title night_running_title night_failed_title meters running_above"]],
+  critical_presence_guard: [["raise_as", is("visit"), "clear_for confirmation_window night_only_entities seen_in drill vesta_wait"], ["seen_in", filled, "seen_in_night seen_in_label"],
+    ["send_photo", Boolean, "camera_main photo_mode"], ["photo_mode", is("fixed"), "photo_delay"]],
+  roi_condition: [["mode", is("state"), "undesired_state"], ["mode", is("numeric"), "numeric_attribute numeric_threshold numeric_direction"], ["mode", is("sun"), "sun_after"], ["sun_after", (v) => !v, "sun_elevation"],
+    ["mode", is("time_window"), "window_after window_before"], ["only_while_entity", filled, "only_while_attribute only_while_state"]],
+  roi_runtime_cap: [["detection_mode", is("power_sensor"), "power_threshold"], ["detection_mode", is("switch_like", "climate", "media_player"), "reporting_power_sensor"]],
+};
+const needs = (a, k) => (WHEN[a.b] || []).find(([, , ks]) => ks.split(" ").includes(k));
+function counts(a, k) { const w = needs(a, k); return !w || (counts(a, w[0]) && w[1](val(a, w[0]))); }
+const steers = (a, k) => (WHEN[a.b] || []).some(([on]) => on === k);      // changing it changes which settings apply
 const MODES = ["alert_mode", "watchdog_mode", "mode", "detection_mode", "second_priority", "keep_off", "send_all_clear", "raise_as"];
+// in its section; the others, never filled in and applying whatever the mode, fold under "Default Values"
+const own = (a, k) => inFile(a, k) !== undefined || changed(a, k) || MODES.includes(k) || first(a, k) > 0 || !!needs(a, k);
 
 // ---- what each setting is for: one order for every blueprint
 const GROUPS = [["Monitored Devices", (k, f) => ["entity", "device", "area"].includes(f.t) && !["villa_empty_entity"].includes(k) || k === "device_names"],
@@ -259,7 +254,7 @@ function settingField(a, k, refresh, redraw) {
     box.classList.toggle("edited", !bad && changed(a, k)); box.classList.toggle("bad", !!bad);
     fill(hint, bad || (changed(a, k) ? [`Previous value: ${shownValue(a, k, before(a, k))}`, pillButton({ onclick: (e) => { e.preventDefault(); put(a, k, before(a, k)); redraw(); } }, "Revert")] : null));
   };
-  const after = (bad) => { tick(typeof bad === "string" ? bad : null); if (MODES.includes(k) || DEVKEYS.includes(k)) redraw(); else refresh(); };
+  const after = (bad) => { tick(typeof bad === "string" ? bad : null); if (MODES.includes(k) || steers(a, k) || DEVKEYS.includes(k)) redraw(); else refresh(); };
   const wide = f.t === "entity" && f.m || f.t === "select" && f.m || k === "device_names" || f.ml || (f.t === "text" && !/rule_id/.test(k));
   const ctl = control(a, k, after), box = h("div", { class: "set" + (wide ? " full" : ""), "data-k": k },
     h("div", { class: "set-name" }, h("span", { class: "with-info" }, f.n, helpOf(f) ? infoButton(f.n, helpOf(f)) : null), hint), h("div", { class: "set-ctl" }, ctl));
@@ -475,9 +470,8 @@ function pane(a, list, again) {
   if (VIEW === "yaml") fill(body, h("p", { class: "muted" }, a.file), h("div", { class: "file-view pad-y" }, yamlBox(wholeYaml(a))));
   else {
     const mk = (k) => (fields[k] = settingField(a, k, refresh, () => again()));
-    const own = (k) => inFile(a, k) !== undefined || changed(a, k) || MODES.includes(k) || first(a, k) > 0;
-    const gs = grouped(a), rest = gs.flatMap(([, ks]) => ks.filter((k) => !own(k)));
-    const part = ([t, ks]) => { const l = ks.filter(own); return l.length ? group(t, null, l.map(mk)) : null; };
+    const gs = grouped(a), rest = gs.flatMap(([, ks]) => ks.filter((k) => !own(a, k)));
+    const part = ([t, ks]) => { const l = ks.filter((k) => own(a, k)); return l.length ? group(t, null, l.map(mk)) : null; };
     const left = gs.filter(([t]) => /Monitored|Trigger/.test(t)), right = gs.filter((g) => !left.includes(g));
     fill(body, h("div", { class: "auto-cols" }, h("div", {}, left.map(part)), h("div", {}, right.map(part), group("General Information", null, mk("description")))),
       rest.length ? folded("Default Values", `(${rest.length})`, false, h("div", { class: "auto-cols" }, h("div", {}, rest.filter((_, i) => i % 2 === 0).map(mk)), h("div", {}, rest.filter((_, i) => i % 2).map(mk)))) : null);
@@ -508,7 +502,7 @@ function side() {
   const box = h("div"), names = [...new Map(autos.map((a) => [a.path, a.b]))];
   const again = () => {
     const l = autos.filter((a) => a.path === bpSel);
-    const keys = secs[bpSel].flatMap(([, ks]) => ks).filter((k) => bps[bpSel][k] && (["number", "duration", "time"].includes(bps[bpSel][k].t) || k === "vesta_priority") && l.some((a) => counts(a, k) && (inFile(a, k) !== undefined || changed(a, k) || first(a, k) > 0)));
+    const keys = secs[bpSel].flatMap(([, ks]) => ks).filter((k) => bps[bpSel][k] && (["number", "duration", "time"].includes(bps[bpSel][k].t) || k === "vesta_priority") && l.some((a) => counts(a, k) && own(a, k)));
     const order = ["vesta_priority", "threshold", "second_threshold", "confirm_for", "clear_for", "repeat_after"]; keys.sort((x, y) => (order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99));
     const cellOf = (a, k) => {
       const f = bps[a.path][k]; if (!counts(a, k)) return none();

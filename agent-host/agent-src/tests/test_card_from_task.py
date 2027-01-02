@@ -96,9 +96,9 @@ class _SlowKiosk(FakeKiosk):
     """The real Kiosk answers over the network: every call yields, so repairs started together interleave. Its ids are
     the agent's own ("va-…"), as the real Kiosk's are."""
 
-    def _ticket_id(self) -> str:
+    def _ticket_id(self, request=None) -> str:
         from vesta_agent.kiosk import MINE
-        return MINE + super()._ticket_id()
+        return MINE + super()._ticket_id(request)
 
     async def held_tickets(self, fresh: bool = False):
         await asyncio.sleep(0)

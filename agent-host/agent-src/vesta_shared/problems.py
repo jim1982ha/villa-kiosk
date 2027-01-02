@@ -847,22 +847,15 @@ class Problems:
         self._wrote(result.OPENED, row, title)
         return [tid]
 
-    def settle_all(self, faults: set[str] | None = None) -> list[int]:
+    def settle_all(self) -> list[int]:
         """settle() for every open problem and every open task — the repair's one pass: the ids of the tasks that moved.
-        `faults`: the fault ids the Kiosk still holds; a task brought back whose fault is gone loses its id, so the
-        repair makes a new one."""
+        (A task brought back whose fault is gone keeps that fault's id until the repair made a new one.)"""
         sources = {f"finding:{int(f['id'])}" for f in self.store.findings(status="open")}
         sources |= {f"incident:{int(i['id'])}" for i in self.store.incidents(open_only=True)}
         sources |= {t["source"] for t in self.open_tasks() if t.get("source")}
         out = []
         for src in sorted(sources):
-            ids = self.settle(src)
-            for tid in ids:
-                task = self.store.task(tid) or {}
-                uid = task.get("todo_uid") if task.get("status") == "open" else None
-                if uid and faults is not None and uid not in faults:
-                    self.store.set_task_uid(tid, None)
-            out += ids
+            out += self.settle(src)
         return out
 
     def source_title(self, source: str) -> str:

@@ -36,7 +36,7 @@ from typing import NamedTuple
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-from vesta_shared.store import Incident, Notes, Store, alerted_states, notes_of  # noqa: E402  (PYTHONPATH is set by the engine)
+from vesta_shared.store import Incident, Notes, Store, alerted_states, entity_names, notes_of  # noqa: E402  (PYTHONPATH is set by the engine)
 from vesta_shared import alert_watch as W  # noqa: E402  (a closed alert's watch: one owner)
 from vesta_shared.alert_cover import named, named_in  # noqa: E402  (which entities an alert names: one reading)
 from vesta_shared import villa_contact  # noqa: E402  (when the villa was last heard, since when it is silent: one owner)
@@ -68,7 +68,7 @@ from vesta_shared import visit_state as VS  # noqa: E402  (where a visit stands:
 from vesta_shared import demand  # noqa: E402  (a device that runs only when people are in: the night check's verdict)
 
 FATIGUE_WINDOW_DAYS = limit("alerts.fatigue_window_days", 30, unit="days", group="detect", lo=1, hi=365,
-                            says="Period used to count alerts per automation for threshold review.",
+                            says="Period used to count unanswered alerts per device of an automation for threshold review.",
                             reached="Earlier alerts are not counted.", told="person")
 
 SKILL = os.path.dirname(HERE)
@@ -2579,29 +2579,48 @@ def _tick(store: Store, now: datetime, params: VillaParams | None, client, zone:
                                                              can_come_back=False)
             out["send"] += tell("P1", "closed", incident=cur["id"], chased=True,
                                 **about(cur, ended(say("back_online"))))
-    # alert fatigue: a rule firing more than N times in 30 days without acknowledgement
+    # alert fatigue: N alerts or more about one device in 30 days that nobody answered (unanswered)
     limit = params.behaviour("alert_fatigue_per_month")
     since = (now - timedelta(days=FATIGUE_WINDOW_DAYS)).isoformat()
-    # every rule's runs counted in ONE pass (architecture review 25: a pass per rule over all history, every 5 minutes)
-    tired = {r: n for r, n in store.incident_counts(since).items() if n >= limit}
+    tired = {r: worst for r, by_device in unanswered(store, since).items()
+             if (worst := {d: n for d, n in by_device.items() if n >= limit})}
     # ⚠️ THE AUTOMATION'S OWN NAME, NEVER ITS ID (architecture review round 11, card 3: "Retune
     # automation.pool_leak_watch"): read from the villa's states, said by the one writer (vesta_shared.automation_words)
     try:
-        states = client.states(sorted(tired)) if client is not None and tired else {}
+        ids = sorted({*tired, *(d for worst in tired.values() for d in worst if "." in d)})
+        states = client.states(ids) if client is not None and ids else {}
     except Exception:  # noqa: BLE001 — unread: named from its id, the next tick reads again
         states = {}
-    for r, n in tired.items():
+    for r, worst in tired.items():
         named = AW.quoted(AW.alias_in(states, r), r)
         title = f"Retune {named}: it fires too often"
         # a proposal is kept by its title (Store.add_proposal): one made, answered or ignored under the id is the same one
         store.retitle_proposal(f"Retune {r}: it fires too often", title)
         # one proposal per rule: its count lives in the detail (architecture review 24: the count in the title made a
         # new open proposal at every new count — "fired 21 times", "fired 22 times"…)
+        counted = ", ".join(f"{AW.name(AW.alias_in(states, d), d)} {n}" if "." in d else str(n) for d, n in worst.items())
         store.add_proposal("retune", title,
-                           f"The automation {named} fired {n} times in {FATIGUE_WINDOW_DAYS} days. Either the threshold is too tight or the device needs attention. "
-                           "The VESTA Agent proposes a new threshold in the weekly report and applies nothing.", "Fewer useless messages")
+                           f"Unanswered alerts of the automation {named} in {FATIGUE_WINDOW_DAYS} days: {counted}. Either the threshold is too tight or the device needs attention. "
+                           "The VESTA Agent proposes a new threshold in the monthly report and applies nothing.", "Fewer useless messages")
     store.beat("agent_tick", now.isoformat())
     return out
+
+
+def unanswered(store: Store, since: str) -> dict[str, dict[str, int]]:
+    """{automation: {device: its alerts since `since` that nobody answered}}, each run counted, in one pass. An alert
+    about several devices counts for each of them. Not counted: one a person answered in any way (store.answered), one
+    still open (it may be answered yet), one only held, and one whose priority is sent to nobody (priority_does "log").
+
+    ⚠️ NOBODY ANSWERED, ONE DEVICE AT A TIME (owner, 2027-01-02): every alert counted, even those answered Done, and the
+    devices of one automation together: three busy doors looked like one bad automation."""
+    counts: dict[str, dict[str, int]] = {}
+    for run in store.incident_occurrences(since):
+        if run["answered"] or run["held"] or not run.get("closed_at") or reaches(run["severity"]) == ["log"]:
+            continue
+        of = counts.setdefault(run["rule_id"], {})
+        for device in entity_names(notes_of(run).get("entities"), run["entity_id"]) or [str(run["entity_id"] or "")]:
+            of[device] = of.get(device, 0) + 1
+    return counts
 
 
 def main(argv=None):

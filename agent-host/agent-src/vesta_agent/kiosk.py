@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import hashlib
 import json
 import logging
 import secrets
@@ -1002,16 +1003,24 @@ class Kiosk:
                     f" ({str(data.get('error', ''))[:error_short_chars()]})" if data.get("error") else "")
         return False
 
-    def _ticket_id(self) -> str:
-        """A new fault's id ("va-…": written by the VESTA Agent)."""
-        return MINE + secrets.token_hex(8)
+    def _ticket_id(self, request: str | None = None) -> str:
+        """A new fault's id ("va-…": written by the VESTA Agent): its `request`'s own, always the same."""
+        return self.fault_id_of(request) if request else MINE + secrets.token_hex(8)
+
+    def fault_id_of(self, request: str) -> str:
+        """The id of the fault made for `request` (what asked for it, unique for good), made already or not."""
+        return MINE + hashlib.sha256(request.encode("utf-8")).hexdigest()[:16]
 
     async def add_ticket(self, title: str, entity_id: str | None = None, note: str | None = None,
                          document_ids: list[str] | None = None, number: int | None = None,
                          origin: str | None = None, check: str | None = None, pattern: dict | None = None,
                          priority: str | None = None, opened_at: str | None = None,
-                         amends: tuple = (), resolved: dict | None = None) -> str:
-        """`number`: the alert's number, as every chat names it ("#5"), when the fault comes from one — the Kiosk's card
+                         amends: tuple = (), resolved: dict | None = None, request: str | None = None) -> str:
+        """`request`: what asks for this fault (Tickets.create), the same when told again: the fault it made already is
+        the answer, never a second one.
+        ⚠️ AN ANSWER LOST ON THE WAY (owner, 2027-01-02): the Kiosk kept the fault, its answer did not arrive, and the
+        next try made the same fault under another id.
+        `number`: the alert's number, as every chat names it ("#5"), when the fault comes from one — the Kiosk's card
         shows it beside the title (owner, 2026-10-14), so the Telegram message and the card are seen to be one problem.
         `origin`: where the agent made it from — "alert", "night" (its nightly check) or "chat" — the card's source icon.
         `check`: how the agent reads it again to close it — "minutes" or "nightly" (agent-contract `ticket.checks`, both
@@ -1019,10 +1028,12 @@ class Kiosk:
         `opened_at`: when its problem began (its alert first sent: Problems.card `began`), the card's time; now without.
         `amends`: what it says beyond (kiosk.noted: its short story); `resolved`: resolve_ticket's words — made closed, in
         the SAME write, never shown open (a visit the villa closed while VESTA was away, owner's drills #141, #143)."""
-        tid = self._ticket_id()
+        tid = self._ticket_id(request)
 
         def change(data: dict) -> str:
             tickets = list(data.get("tickets") or [])
+            if any(isinstance(x, dict) and x.get("id") == tid for x in tickets):
+                return tid                                # kept already: its answer was lost
             t = {"id": tid, "title": title[:fault_title_chars()], "status": "open", "openedAt": opened_at or _now(), "photoIds": [],
                  "updates": [{"at": _now(), "status": "open", "photoIds": [], "title": title[:fault_title_chars()]}]}
             if document_ids:

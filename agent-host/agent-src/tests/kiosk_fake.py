@@ -104,6 +104,7 @@ class FakeKiosk(Kiosk):
                      "ticket_checks": list(TICKET_CHECKS)}
         self.documents: list | None = []
         self._made: list[str] = []
+        self._for: dict[str, str] = {}         # {what asked for a fault: its id}, the same when asked again
         self._refused: dict[str, tuple[int, str]] = {}   # refuses(): {ticket id: (status, the proxy's sentence)}
         self.pushed: list[dict] = []           # every message pushed for the tablet, in order (/agent/v1/vesta-message)
         self.messages: dict[str, dict] = {}    # …and what the tablet holds: the last of each key (the add-on replaces by key)
@@ -198,10 +199,17 @@ class FakeKiosk(Kiosk):
             return 200, {"ok": True, "seq": len(self.pushed)}
         return 200, {}
 
-    def _ticket_id(self) -> str:
+    def _ticket_id(self, request: str | None = None) -> str:
+        if request in self._for:
+            return self._for[request]
         tid = f"t{len(self._made) + 1}"
         self._made.append(tid)
+        if request:
+            self._for[request] = tid
         return tid
+
+    def fault_id_of(self, request: str) -> str:
+        return self._for.get(request, "")
 
     async def add_document(self, html: bytes, did: str | None = None):
         """A Kiosk that holds documents (2.496.326+); `self.documents = None` plays an older one (no document kept)."""

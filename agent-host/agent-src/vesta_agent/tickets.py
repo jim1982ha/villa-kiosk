@@ -54,11 +54,13 @@ class Tickets:
         return Store(self.store_path)
 
     async def create(self, title: str, entity_id: str | None = None, note: str | None = None,
-                            task_id: int | None = None, document: str | None = None, closed: bool = False) -> str | None:
+                            task_id: int | None = None, document: str | None = None, closed: bool = False,
+                            request: str | None = None) -> str | None:
         """A fault in the Kiosk's Facility records. With a task_id, the task remembers its ticket. `document`: an HTML
         page to keep with it (an investigation's report, owner 2026-10-11) — a Kiosk that cannot hold it gets the fault
         all the same, its note saying so. `closed`: the task's fault made closed as its task says, its short story with
-        it, in one write (Problems.closed_unmade)."""
+        it, in one write (Problems.closed_unmade). `request`: what asks for a fault of no task (an offer, an AI's run), the
+        same when it is asked again: one request makes one fault (Kiosk.add_ticket), a task's is its own (_request)."""
         if not self.kiosk.enabled:
             self.state.log("fault_skipped", {"reason": "no Kiosk configured", "summary": (title or "")[:80]})
             return None
@@ -80,6 +82,7 @@ class Tickets:
         task = self._store().task(int(task_id)) if task_id else None
         want = self._card(Problems(self._store()), task) if task else {"number": None, "origin": "chat", "check": None}
         tid = await self.kiosk.add_ticket(headline(title)[:fault_title_chars()], entity_id=entity_id, note=note, document_ids=docs,
+                                          request=_request(task) if task else request,
                                           **({"number": want["number"]} if want["number"] else {}),
                                           **({"priority": want.get("priority")} if want["number"] and want.get("priority") else {}),
                                           **({"origin": want["origin"]} if want["origin"] else {}),
@@ -217,9 +220,10 @@ class Tickets:
             log.warning("The Kiosk's faults could not be read (%s)", type(e).__name__)
             return nothing
         await self.kiosk.refresh()                # a Kiosk updated since the agent started says what it shows now
+        self._recognise(store, held)
         handed = await self._take_in(problems, held)
         # every problem's task as its facts say (Problems.settle_all): over — closed; still there — open (again)
-        if moved := problems.settle_all(set(held)):
+        if moved := problems.settle_all():
             now_open = sum(1 for tid in moved if (store.task(tid) or {}).get("status") == "open")
             log.info("Tasks brought in line with their problems: %s", ", ".join(
                 f"{n} {w}" for n, w in ((len(moved) - now_open, "closed"), (now_open, "opened")) if n))
@@ -287,6 +291,18 @@ class Tickets:
             log.warning("%d open problem(s) have no Kiosk fault: %s", len(unseen),
                         ", ".join(f"{f['rule_id']} {f['entity_id']}" for f in unseen[:10]))
         return {"created": made, **moved_cards, "handed": handed}
+
+    def _recognise(self, store, held: dict[str, dict]) -> None:
+        """A task with no fault whose fault the Kiosk holds all the same (made, its answer lost) gets it — before the
+        presses are read: a person may have closed that fault meanwhile."""
+        for t in store.tasks(None):
+            if t.get("todo_uid") in held:
+                continue
+            uid = self.kiosk.fault_id_of(_request(t))
+            if uid in held:
+                store.set_task_uid(t["id"], uid)
+                self.state.log("executed", {"tool": "fault", "fault": uid, "entity": t.get("entity_id")})
+                log.info("Kiosk fault %s was made already, its answer lost: task %s has it", uid, t["id"])
 
     async def _close_doubles(self, problems: Problems, held: dict[str, dict]) -> int:
         """An open fault of the agent's that no task holds, for an alert whose task holds another fault, is a double of
@@ -516,6 +532,12 @@ class Tickets:
         if fixed:
             log.info("Kiosk faults brought up to date: %d", fixed)
         return {"reopened": reopened, "resolved": resolved}
+
+
+def _request(task: dict) -> str:
+    """What asks for `task`'s fault (Kiosk.add_ticket): the task itself (its moment tells it from the same number in a
+    store begun again) and the fault it had before, if the Kiosk no longer holds that one: the next is a new one."""
+    return f"task:{task['id']}:{task.get('created_at')}:{task.get('todo_uid') or ''}"
 
 
 def _run_start(story: list[dict], task: dict) -> datetime | None:

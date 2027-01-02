@@ -80,7 +80,8 @@ def test_every_run_of_an_alert_is_counted_by_the_digest_the_reports_and_the_retu
 def test_the_retune_proposal_is_one_per_rule(tmp_path):
     store = Store(str(tmp_path / "s.sqlite"))
     for k in range(25):
-        store.new_incident(f"k{k}", "automation.noisy", f"sensor.x{k}", "P3", {}, at=(T0 + timedelta(hours=k)).isoformat())
+        iid = store.new_incident("k", "automation.noisy", "sensor.x", "P3", {}, at=(T0 + timedelta(hours=k)).isoformat())
+        store.update_incident(iid, state="resolved", closed_at=(T0 + timedelta(hours=k, seconds=30)).isoformat())
         desk.tick(store, T0 + timedelta(hours=k, minutes=1))
     assert [p["title"] for p in store.proposals()] == ["Retune 'Noisy': it fires too often"]       # unread: from its id
 

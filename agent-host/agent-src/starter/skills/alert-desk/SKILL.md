@@ -89,8 +89,9 @@ person asks, read the value in force, never quote a number from here.
   events (they never carry `task_text`).
 - Villa silent: no contact with the villa's system for `villa_silent_minutes` opens one P1 incident to both chats;
   the next contact closes it with a "back online" line, and no watch: the next outage is a new alert.
-- Alert fatigue: an automation that fired more than `alert_fatigue_per_month` (its window: `alerts.fatigue_window_days`) becomes a "retune" proposal in the
-  weekly report. Nothing is changed automatically.
+- Alert fatigue: an automation with `alert_fatigue_per_month` alerts or more about ONE device that nobody answered (its
+  window: `alerts.fatigue_window_days`) becomes a "retune" proposal in the monthly report. Any answer counts (Done, Not a
+  problem, Need help, Open Ticket, anywhere); an alert still open, only held, or sent to nobody does not count. Nothing is changed automatically.
 
 ## Answers
 
