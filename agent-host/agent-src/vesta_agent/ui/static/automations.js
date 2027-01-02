@@ -176,9 +176,13 @@ const GROUPS = [["Monitored Devices", (k, f) => ["entity", "device", "area"].inc
   ["Trigger Conditions", (k, f) => /mode$|direction|threshold|margin|confirm|duration|grace|states?$|runtime|days_since|time$|weekday|month|digest_day|window|sun_|off_for|only_while|limit|above|attribute|raise_as|night_only/.test(k) && !/clear|second_(priority|label)|photo|^seen/.test(k)],
   ["Notification", (k) => /priority|label|title|photo|notification|bucket|report|rule_id|watts|gap_/.test(k)],
   ["All-Clear", (k) => /clear|repeat/.test(k)], ["Additional Parameters", () => true]];
+// Priority and Alert Title, at one place on every automation that has them: first under Notification, top right, also while they
+// hold their blueprint's default (owner, 2027-01-02: they stood under "Default Values" on some)
+const first = (a, k) => ["Priority", "Alert Title"].indexOf(bps[a.path][k].n) + 1;      // 0: neither; by the name on the screen, its key differs
 function grouped(a) {
   const keys = secs[a.path].flatMap(([, ks]) => ks).filter((k) => bps[a.path][k] && counts(a, k)), out = GROUPS.map(([t]) => [t, []]);
   keys.forEach((k) => out[GROUPS.findIndex(([, is]) => is(k, bps[a.path][k]))][1].push(k));
+  const n = out.find(([t]) => t === "Notification"); n[1].sort((x, y) => (first(a, x) || 9) - (first(a, y) || 9));
   return out.filter(([, ks]) => ks.length);
 }
 
@@ -471,7 +475,7 @@ function pane(a, list, again) {
   if (VIEW === "yaml") fill(body, h("p", { class: "muted" }, a.file), h("div", { class: "file-view pad-y" }, yamlBox(wholeYaml(a))));
   else {
     const mk = (k) => (fields[k] = settingField(a, k, refresh, () => again()));
-    const own = (k) => inFile(a, k) !== undefined || changed(a, k) || MODES.includes(k);
+    const own = (k) => inFile(a, k) !== undefined || changed(a, k) || MODES.includes(k) || first(a, k) > 0;
     const gs = grouped(a), rest = gs.flatMap(([, ks]) => ks.filter((k) => !own(k)));
     const part = ([t, ks]) => { const l = ks.filter(own); return l.length ? group(t, null, l.map(mk)) : null; };
     const left = gs.filter(([t]) => /Monitored|Trigger/.test(t)), right = gs.filter((g) => !left.includes(g));
@@ -504,7 +508,7 @@ function side() {
   const box = h("div"), names = [...new Map(autos.map((a) => [a.path, a.b]))];
   const again = () => {
     const l = autos.filter((a) => a.path === bpSel);
-    const keys = secs[bpSel].flatMap(([, ks]) => ks).filter((k) => bps[bpSel][k] && (["number", "duration", "time"].includes(bps[bpSel][k].t) || k === "vesta_priority") && l.some((a) => counts(a, k) && (inFile(a, k) !== undefined || changed(a, k))));
+    const keys = secs[bpSel].flatMap(([, ks]) => ks).filter((k) => bps[bpSel][k] && (["number", "duration", "time"].includes(bps[bpSel][k].t) || k === "vesta_priority") && l.some((a) => counts(a, k) && (inFile(a, k) !== undefined || changed(a, k) || first(a, k) > 0)));
     const order = ["vesta_priority", "threshold", "second_threshold", "confirm_for", "clear_for", "repeat_after"]; keys.sort((x, y) => (order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99));
     const cellOf = (a, k) => {
       const f = bps[a.path][k]; if (!counts(a, k)) return none();
