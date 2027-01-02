@@ -1,3 +1,10 @@
+## 0.12.643
+
+- **The page behind an open window no longer scrolls.** Every window of VESTA Agent, on a phone and on a computer.
+- **Create Automation › Edit All Settings now ends with "Save Automation".** One press saves it, without a review first.
+  "Review Changes" stays when several changes wait, or when a required field is missing.
+- **Deleting an automation is quick again**, and its name should no longer stay listed as "unavailable".
+
 ## 0.12.642
 
 - **A deleted automation no longer stays listed as "unavailable".** The villa's system can be busy restarting its
