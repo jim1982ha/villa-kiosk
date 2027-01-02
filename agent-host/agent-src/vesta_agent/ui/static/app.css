@@ -316,9 +316,12 @@ dialog.ask.wide { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh 
 dialog.ask h2 { margin: 0 0 8px; overflow-wrap: anywhere; }
 dialog.ask .popup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 dialog.ask .popup-head h2 { margin: 0; }
-dialog.ask p, dialog.ask ul { color: var(--text-secondary); margin: 0 0 16px; overflow-wrap: anywhere; }
-dialog.ask ul { padding-left: 18px; }
-dialog.ask input { width: 100%; box-sizing: border-box; margin: 0 0 16px; }
+/* ⚠️ THE WINDOW'S OWN WORDS AND ITS ONE NAME FIELD, never what opens or stands inside it (owner, 2027-01-02: "badly
+   rendered"): said of every input, it stretched the tick boxes of a device list and the switches across the window */
+dialog.ask :is(p, ul):where(:not(.floating *)) { color: var(--text-secondary); margin: 0 0 16px; overflow-wrap: anywhere; }
+dialog.ask ul:where(:not(.floating *)) { padding-left: 18px; }
+dialog.ask .note p { margin: 4px 0 0; }
+dialog.ask > form > input { width: 100%; box-sizing: border-box; margin: 0 0 16px; }
 dialog.ask .actions { justify-content: flex-end; margin-top: 0; }
 
 /* ---- tables */

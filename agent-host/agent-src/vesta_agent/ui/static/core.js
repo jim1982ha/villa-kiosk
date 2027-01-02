@@ -61,6 +61,7 @@ export function floating(anchor, panel, { width = null, center = false, fit = fa
   // inside an open popup (a modal <dialog>, the top layer), a panel on the body would draw UNDER it
   (anchor.closest && anchor.closest("dialog[open]") || document.body).append(panel);
   const place = () => {
+    if (!anchor.isConnected && panel.style.left) return;      // its field was drawn again under it: it stays where it is
     const b = anchor.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
     const w = Math.min(width || Math.max(b.width, 180), vw - 16);
     const left = Math.min(Math.max(8, center ? b.left + b.width / 2 - w / 2 : b.left), vw - 8 - w);

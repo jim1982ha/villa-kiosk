@@ -99,7 +99,7 @@ export function create() {
   const refit = () => { if (p.fit) Object.entries(p.fit(a)).forEach(([k, v]) => put(a, k, v)); };
   const go = (n) => { at = n; draw(); dlg.scrollTop = 0; body.querySelector("h3")?.focus({ preventScroll: true }); };
   const rail = (list) => h("ol", { class: "wizard-rail" }, list.map((s, i) => { const reach = i <= at || (a && list.slice(1, i).every((x) => !gaps(x).length));
-    return h("li", { class: i === at ? "now" : i < at ? "done" : "" }, h("button", { type: "button", disabled: !reach, "aria-current": i === at ? "step" : null, onclick: () => go(i) }, h("span", { class: "mark" }, i < at ? "✓" : String(i + 1)), h("span", { class: "t" }, s.t))); }));
+    return h("li", { class: i === at ? "now" : i < at ? "done" : "" }, h("button", { type: "button", disabled: !reach, "aria-current": i === at ? "step" : null, onclick: () => go(i) }, h("span", { class: "step-mark" }, i < at ? "✓" : String(i + 1)), h("span", { class: "t" }, s.t))); }));
   const title = (t, words) => [h("h3", { tabindex: -1 }, t), words ? h("p", { class: "lead" }, words) : null];
   const foot = (...kids) => h("div", { class: "actions wizard-foot" }, kids);
 
@@ -113,15 +113,19 @@ export function create() {
       h("div", { class: "wizard-cards" }, type.list.map((x) => { const l = others(x);
         return h("button", { type: "button", class: x === p ? "on" : "", onclick: () => pick(x) }, h("b", {}, x.title), x.words ? h("span", {}, x.words) : null, h("small", {}, l.length ? `In use: ${l.slice(0, 2).map((o) => o.n).join(", ")}${l.length > 2 ? ` and ${l.length - 2} more` : ""}` : "Not in use")); })));
   }
-  // the sentence as it stands, each of its values leading to the step that sets it
-  const words = (list) => sentence(a, (k) => { const i = list.findIndex((s) => s.main?.includes(k)), gap = open0().includes(k);
-    return h("button", { type: "button", class: "setting" + (gap ? " gap" : ""), disabled: i < 0 || i > at, onclick: () => go(i) }, gap ? `[${bps[a.path][k].n}]` : say(a, k)); });
+  // the sentence as it stands, each of its values with the number of the step that sets it, and leading there (owner,
+  // 2027-01-02). A span, not a button: a button is one block, and a long value left a hole in the sentence on a phone
+  const words = (list) => sentence(a, (k) => { const i = list.findIndex((s) => s.main?.includes(k)), gap = open0().includes(k), lead = i >= 0 && i <= at;
+    // its number stays with its last word, or with the last letters of a word longer than a phone is wide
+    const t = [...(gap ? `[${bps[a.path][k].n}]` : String(say(a, k)))], cut = Math.max(t.lastIndexOf(" ") + 1, t.length - 12), press = () => go(i);
+    return h("span", { class: "value" + (gap ? " gap" : "") + (lead ? " lead" : ""), title: i < 0 ? null : `Step ${i + 1}: ${list[i].t}`, ...(lead ? { role: "button", tabindex: 0, onclick: press, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); press(); } } } : {}) },
+      t.slice(0, cut).join(""), h("span", { class: "last" }, t.slice(cut).join(""), i < 0 ? null : h("sup", { class: lead ? "on" : "" }, String(i + 1)))); });
   function part(list, s) {
     const say0 = h("p", { class: "auto-say" }), next = button("primary", { onclick: () => go(at + 1) }, "Next"), why = h("span", { class: "small wizard-why" }), under = h("div"); let ch = null;
     const light = () => { fill(say0, words(list)); const g = gaps(s); next.disabled = g.length > 0; why.textContent = g.length ? `Required: ${g.map((k) => bps[a.path][k].n).join(", ")}` : "";
       const k = devKey(a), twice = s.t === "Devices" && k ? others(p).map((o) => [o, arr(val(o, k)).filter((id) => arr(val(a, k)).includes(id))]).filter(([, l]) => l.length) : [];
       fill(under, twice.map(([o, l]) => note("warn", `Already Monitored: ${o.n}`, h("p", {}, l.map(nameOf).join(", "))))); ch?.draw(); };
-    const again = () => { const folds = body.querySelector("details")?.open, y = dlg.scrollTop; refit(); part(steps(), steps()[at]); const d = body.querySelector("details"); if (d && folds) d.open = true; dlg.scrollTop = y; };
+    const again = () => { const folds = body.querySelector("details")?.open ?? true, y = dlg.scrollTop; refit(); part(steps(), steps()[at]); const d = body.querySelector("details"); if (d) d.open = folds; dlg.scrollTop = y; };
     const field = (k) => { const f = settingField(a, k, light, again), l = offered(a, k); if (bps[a.path][k].t === "number" && open0().includes(k)) f.querySelector("input").value = ""; if (!l.length) return f;
       const many = bps[a.path][k].m || Array.isArray(bps[a.path][k].d), now = arr(val(a, k));
       f.append(h("div", { class: "wizard-offers" }, l.map((v) => pillButton({ class: "pill-btn" + (now.includes(v) ? " on" : ""), "aria-pressed": String(now.includes(v)), onclick: () => { put(a, k, many ? (now.includes(v) ? now.filter((x) => x !== v) : [...now, v]) : v); again(); } }, v)))); return f; };
@@ -132,7 +136,7 @@ export function create() {
       at === 1 && p.whole && same.length ? note("warn", `Already in Use: ${same.map((o) => o.n).join(", ")}`, h("p", {}, "It covers the whole villa: a second automation repeats its notifications."), button("", { onclick: () => { dlg.close(); open(same[0].id); } }, `Open ${same[0].n}`)) : null,
       at === 1 && same.length ? h("div", { class: "auto-set" }, h("div", { class: "set" }, h("div", { class: "set-name" }, h("span", { class: "with-info" }, "Copy Settings From", infoButton("Copy Settings From", "Settings of an existing automation with the same purpose, used as initial values. Devices and sensors are not copied."))), h("div", { class: "set-ctl" }, dropdown([["", "None (default values)"], ...same.map((x) => [x.id, x.n])], from, async (v) => { if (entered() === first0 || await ask({ title: "Replace Settings?", text: "The entered settings will be replaced. The selected devices are retained.", ok: "Replace", danger: true })) start(v); draw(); }, "Copy Settings From")))) : null,
       h("div", { class: "auto-set" }, s.main.map(field)), under, now, ch?.node,
-      s.rest.length ? folded("Default Values", `(${s.rest.length})`, false, h("div", { class: "auto-set" }, s.rest.map((k) => settingField(a, k, light, again)))) : null,
+      s.rest.length ? folded("Default Values", `(${s.rest.length})`, true, h("div", { class: "auto-set" }, s.rest.map((k) => settingField(a, k, light, again)))) : null,
       foot(why, button("", { onclick: () => go(at - 1) }, "Back"), next));
     light();
   }

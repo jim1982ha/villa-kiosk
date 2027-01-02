@@ -418,7 +418,7 @@ async function save(dlg, body, ids, del = null) {
   let was = 0;
   const show = (at) => { const back = at === 3; if (!back) was = at;
     fill(list, (back ? steps : steps.slice(0, 3)).map((t, i) => { const bad = back && i === was, now = i === at, done = i < at && !bad && !(back && i > was);
-      return back && i > was && !now ? null : h("li", { class: bad ? "bad" : done ? "done" : now ? "now" : "" }, h("span", { class: "mark" }, bad ? "!" : done ? "✓" : ""), t); })); };
+      return back && i > was && !now ? null : h("li", { class: bad ? "bad" : done ? "done" : now ? "now" : "" }, h("span", { class: "step-mark" }, bad ? "!" : done ? "✓" : ""), t); })); };
   show(0);
   const seen = Object.fromEntries(autos.filter((a) => !a.fresh).map((a) => [a.id, { description: a.d, ...a.i }]));
   let res;

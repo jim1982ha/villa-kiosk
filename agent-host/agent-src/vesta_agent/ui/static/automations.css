@@ -83,10 +83,10 @@ dialog.ask .review { margin: 0 0 18px; } dialog.ask .review h3 { margin: 0; }
 /* the title with its (i), a save step by step, what the last save did */
 .autos > .card-title { margin: 0 0 10px; } .autos > .note { margin-bottom: 14px; } .autos > .note p { margin: 4px 0 0; }
 .save-steps { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 12px; } .save-steps li { display: flex; align-items: center; gap: 12px; color: var(--text-secondary); }
-.save-steps .mark { flex: 0 0 24px; height: 24px; border-radius: 50%; border: 2px solid var(--hairline-strong); display: grid; place-items: center; font-size: 13px; font-weight: 700; line-height: 1; }
-.save-steps .done .mark { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); } .save-steps .bad .mark { background: var(--status-danger); border-color: var(--status-danger); color: #fff; }
-.save-steps .now { color: var(--text-primary); font-weight: 600; } .save-steps .now .mark { border-color: var(--accent); border-right-color: transparent; animation: auto-spin .9s linear infinite; } .save-steps :is(.done, .bad) { color: var(--text-primary); }
-@keyframes auto-spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .save-steps .now .mark { animation: none; } }
+.save-steps .step-mark { flex: 0 0 24px; height: 24px; border-radius: 50%; border: 2px solid var(--hairline-strong); display: grid; place-items: center; font-size: 13px; font-weight: 700; line-height: 1; }
+.save-steps .done .step-mark { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); } .save-steps .bad .step-mark { background: var(--status-danger); border-color: var(--status-danger); color: #fff; }
+.save-steps .now { color: var(--text-primary); font-weight: 600; } .save-steps .now .step-mark { border-color: var(--accent); border-right-color: transparent; animation: auto-spin .9s linear infinite; } .save-steps :is(.done, .bad) { color: var(--text-primary); }
+@keyframes auto-spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .save-steps .now .step-mark { animation: none; } }
 .autos .clash { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 8px 0 0; } .autos .clash dt { flex: 1 1 100%; } .autos .clash dd { margin: 0; } .autos .clash dd span { display: block; font-size: var(--text-xs); color: var(--text-secondary); }
 .autos .set.locked { padding-block: 9px; } .autos .set.locked .chips { justify-content: flex-end; } .autos .set.locked .chip { border: 1px solid var(--status-danger); color: var(--text-primary); }
 .auto-tip .link { color: inherit; } .auto-tip code { font-family: var(--font-mono); overflow-wrap: anywhere; }
@@ -99,16 +99,21 @@ dialog.ask.wide:has(> .wizard) { width: min(860px, calc(100vw - 32px)); padding-
 .wizard-rail { list-style: none; display: flex; gap: 6px; margin: 4px 0 22px; padding: 0; } .wizard-rail li { flex: 1 1 0; min-width: 0; }
 .wizard-rail button { width: 100%; min-height: var(--touch-min); display: flex; align-items: center; gap: 8px; padding: 0 0 6px; border: 0; border-bottom: 3px solid var(--hairline); background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
 .wizard-rail button:disabled { cursor: default; } .wizard-rail .done button { border-color: var(--accent); } .wizard-rail .now button { border-color: var(--accent); color: var(--text-primary); font-weight: 600; }
-.wizard-rail .mark { flex: 0 0 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--hairline-strong); font-size: var(--text-xs); font-weight: 600; }
-.wizard-rail :is(.now, .done) .mark { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); } .wizard-rail .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wizard-rail .step-mark { flex: 0 0 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--hairline-strong); font-size: var(--text-xs); font-weight: 600; }
+.wizard-rail :is(.now, .done) .step-mark { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); } .wizard-rail .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wizard-types, .wizard-cards { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 20px; } .wizard-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 :is(.wizard-types, .wizard-cards) button { display: flex; flex-direction: column; gap: 3px; min-height: var(--touch-min); padding: 12px 14px; border: 1px solid var(--hairline-strong); border-radius: var(--radius); background: var(--bg-card); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; transition: background .15s, border-color .15s; }
 :is(.wizard-types, .wizard-cards) span { color: var(--text-secondary); font-size: var(--text-sm); } .wizard-cards small { margin-top: auto; padding-top: 4px; color: var(--text-dim); font-size: var(--text-xs); overflow-wrap: anywhere; }
 :is(.wizard-types, .wizard-cards) .on { background: var(--accent-soft); border-color: var(--accent); }
 @media (hover: hover) { :is(.wizard-types, .wizard-cards) button:hover { border-color: var(--accent); } }
 .wizard .auto-say { padding: 10px 14px; margin: 0 0 14px; border-radius: var(--radius); background: var(--bg-input); color: var(--text-primary); }
-.wizard .auto-say button.setting:disabled { cursor: default; text-decoration: none; background: none; color: inherit; padding-inline: 0; } .wizard .auto-say button.setting.gap { background: var(--warning-soft); color: var(--status-warning-ink); padding-inline: 8px; }
-.wizard .set input { margin: 0; } .wizard .note { margin: 10px 0; } .wizard .set { margin-inline: 0; padding-inline: 0; } .wizard .set.edited { background: none; }
+.wizard .note { margin: 10px 0; } .wizard .set { margin-inline: 0; padding-inline: 0; } .wizard .set.edited { background: none; }
+/* a value and its step, as an index at its top right: the circles of the steps, small */
+.wizard .auto-say .value { font-weight: 600; border-radius: 8px; -webkit-box-decoration-break: clone; box-decoration-break: clone; overflow-wrap: anywhere; } .wizard .auto-say .last { white-space: nowrap; }
+.wizard .auto-say :is(.lead, .gap) { padding: 3px 4px 3px 7px; } .wizard .auto-say .lead { background: var(--accent-soft); color: var(--accent-ink); cursor: pointer; } .wizard .auto-say .gap { background: var(--warning-soft); color: var(--status-warning-ink); }
+@media (hover: hover) { .wizard .auto-say .lead:hover { text-decoration: underline dotted; text-underline-offset: 4px; } } .wizard .auto-say .lead:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wizard .auto-say sup { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-left: 3px; border-radius: 50%; border: 1px solid var(--hairline-strong); background: var(--bg-base); color: var(--text-secondary); font-size: 10px; font-weight: 600; line-height: 1; vertical-align: 5px; }
+.wizard .auto-say sup.on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .wizard-offers { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; } .wizard-offers .pill-btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text-primary); }
 dialog.ask .wizard-foot { position: sticky; bottom: 0; z-index: 2; align-items: center; margin-top: auto; padding: 14px 0 18px; background: var(--bg-base); border-top: 1px solid var(--hairline); } .wizard-why { margin-right: auto; color: var(--status-warning-ink); }
 @media (pointer: coarse) { .wizard-offers .pill-btn { min-height: 40px; padding-inline: 16px; } }
