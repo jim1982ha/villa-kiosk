@@ -29,6 +29,16 @@ from vesta_shared.message_format import IN_COCKPIT, ON_TELEGRAM, STEPS
 log = logging.getLogger("vesta.outcome")
 
 
+def _not_kept(e: KioskError, size: int) -> str:
+    """Why VESTA did not keep a page of `size` bytes, for the fault's note: the true reason, VESTA's own words when it
+    gives some. ⚠️ ITS LIMIT IS NOT REPEATED HERE (architecture review, 2027-01-02): only VESTA knows it."""
+    if e.status == 413:
+        return f"at {size / 1e6:.1f} MB, it is larger than VESTA accepts"
+    if e.refused:
+        return f"VESTA refused it: {e.said.strip().rstrip('.') or f'error {e.status}'}"
+    return f"the Kiosk could not be reached ({e})"
+
+
 class Tickets:
     def __init__(self, *, kiosk, state, store_path: str,
                  timezone: str = "UTC", story: Callable[[int], list[dict]] | None = None,
@@ -66,15 +76,16 @@ class Tickets:
             return None
         docs = None
         if document:
-            why = None
+            why, page = None, b""
             try:
-                kept = await self.kiosk.add_document(read_file(document))   # of the out folder: never through a link
+                page = read_file(document)                                  # of the out folder: never through a link
+                kept = await self.kiosk.add_document(page)
                 docs = [kept] if kept else None
                 why = None if kept else "this VESTA Kiosk cannot hold it yet"
             except OSError:
                 why = "the page was no longer kept"
             except KioskError as e:
-                why = f"the Kiosk could not be reached ({e})"
+                why = _not_kept(e, len(page))
             if why:
                 log.warning("Fault %r: its report was not attached: %s", (title or "")[:60], why)
                 note = ((note or "") + f"\n(The investigation report could not be attached: {why}.)").strip()

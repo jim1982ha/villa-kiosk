@@ -669,8 +669,8 @@ class Kiosk:
                     data = {}
                 return r.status, data if isinstance(data, dict) else {}
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
-            # never the token: only what kind of failure it was
-            raise KioskError(f"{method} {path}: {type(e).__name__}") from None
+            # never the token, nor what was asked (a page's id on a fault's note): only what kind of failure it was
+            raise KioskError(f"{method} {path.split('?')[0]}: {type(e).__name__}") from None
         finally:
             # the tablets' long read waits on purpose: never said slow
             if not path.startswith("/agent/v1/inbox"):
@@ -926,27 +926,24 @@ class Kiosk:
 
     async def add_document(self, html: bytes, did: str | None = None) -> str | None:
         """Store one HTML page (the VESTA Kiosk 2.496.326 and later: /agent/v1/fm-document) — its id, or None when this
-        Kiosk cannot hold documents (an older one answers 404) or refused it. A fault's (tickets.py) is kept with the
+        Kiosk holds no documents (an older one answers 404). KioskError when it refused the page (its size, a full
+        storage: `status`, and its own sentence in `said`) or could not be reached. A fault's (tickets.py) is kept with the
         fault, deleted with it; a report's (kiosk_messages, ticket 20 of "One inbox") while a kept message names it.
         `did`: its id (a report's is its content's: kiosk_messages.page_id); a fault's is new."""
         did = did or secrets.token_hex(16)
-        start = time.monotonic()
-        try:
-            async with self._session().post(f"{self.url}/agent/v1/fm-document?id={did}", data=html,
-                                            headers={"Content-Type": "text/html; charset=utf-8"},
-                                            timeout=aiohttp.ClientTimeout(total=limit(
-                    "kiosk.document_timeout_s", 60, unit="seconds", group="run", lo=10, hi=600,
-                    says="Maximum waiting time for storage of a fault page in VESTA.",
-                    reached="The page is not stored; the fault is not affected.", told=""))) as r:
-                if r.status == 200:
-                    return did
-                log.warning("The Kiosk did not keep the document: it answered %s%s", r.status,
-                            " (a Kiosk older than 2.496.326 holds no documents)" if r.status == 404 else "")
-                return None
-        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
-            raise KioskError(f"POST /agent/v1/fm-document: {type(e).__name__}") from None
-        finally:
-            timings.slow("VESTA", "POST /agent/v1/fm-document", time.monotonic() - start, log)
+        status, data = await self._req("POST", f"/agent/v1/fm-document?id={did}",
+                                       content=(html, "text/html; charset=utf-8"), timeout_s=limit(
+            "kiosk.document_timeout_s", 60, unit="seconds", group="run", lo=10, hi=600,
+            says="Maximum waiting time for storage of a fault page in VESTA.",
+            reached="The page is not stored; the fault is not affected.", told=""))
+        if status == 200:
+            return did
+        said = str(data.get("error") or "")
+        log.warning("The Kiosk did not keep a page of %d bytes: it answered %s %s", len(html), status,
+                    "(a Kiosk older than 2.496.326 holds no documents)" if status == 404 else said)
+        if status == 404:
+            return None
+        raise KioskError(f"storing a page answered {status}: {said}", status=status, said=said)
 
     async def keep_message(self, record: dict) -> bool:
         """One message as it stands now, kept for the tablet (/agent/v1/vesta-message: added, or replacing the record of

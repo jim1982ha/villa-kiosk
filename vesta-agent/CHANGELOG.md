@@ -1,3 +1,12 @@
+## 0.12.638
+
+- **Create Automation is now a guided workflow:** choose the purpose (Alert, Energy Report or System Check, then the use), the
+  devices, the conditions and the notification, then confirm the name. Each step asks only for what applies. The sentence of
+  the automation completes itself as you go, and the last 24 hours show when a limit would have triggered.
+- It warns when a device is already monitored by another automation with the same purpose. "Copy Settings From" no longer copies
+  the devices and sensors.
+- **A report page that VESTA refuses gives the true reason on the fault:** its size, a full storage, or VESTA's own words.
+
 ## 0.12.637
 
 - **Create Automation, on the Automations page:** choose a blueprint and a name, and start from the default values or from the

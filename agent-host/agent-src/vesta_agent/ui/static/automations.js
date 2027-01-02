@@ -2,6 +2,7 @@
 // package file (vesta_agent/package_automations.py; owner, 2027-01-02). The agent reads and writes, this page shows.
 import { api, ask, button, card, cardWith, chip, counted, DASH, dropdown, figures, fill, floating, folded, follow, group, h, infoButton, loading, none, note, page, paged, pillButton, placed, plural, popup, problemsBox, reasons, searchBox, segmented, setBar, svg, tabbed, toast, toggle, $view, where } from "./core.js";
 import { lines } from "./yaml.js";
+import { create } from "./automations_create.js";
 
 let D = null, autos = [], bps = {}, secs = {}, ents = {}, by = {};
 let edits = {}, sel = null, SEARCH = "", SHOW = "all", bpSel = null, openOnPhone = false, READINGS = {};
@@ -173,7 +174,8 @@ const own = (a, k) => a.fresh || inFile(a, k) !== undefined || changed(a, k) || 
 
 // without a value its automation can never act: required by its blueprint, or said so in the blueprint's words
 const NEEDED = ["bad_states", "undesired_state", "expected_schedule", "last_run_tracker", "schedule_entity"];
-const lacking = (a) => Object.keys(bps[a.path]).filter((k) => counts(a, k) && !filled(val(a, k)) && (bps[a.path][k].req || NEEDED.includes(k) || (DEVKEYS.includes(k) && !/optional/i.test(bps[a.path][k].n))));
+const must = (a, k) => bps[a.path][k].req || NEEDED.includes(k) || (DEVKEYS.includes(k) && !/optional/i.test(bps[a.path][k].n));
+const lacking = (a) => Object.keys(bps[a.path]).filter((k) => counts(a, k) && !filled(val(a, k)) && must(a, k));
 // of an automation already in the file: only what this edit emptied, or what the mode just chosen asks for
 const gapsOf = (a) => lacking(a).filter((k) => a.fresh || changed(a, k) || (needs(a, k) && changed(a, needs(a, k)[0])));
 
@@ -459,25 +461,9 @@ function said() {
     mine.length ? [button("", { onclick: () => keep(true) }, mine.length > 1 ? "Keep Current Values" : `Keep Current: ${val1(mine[0], mine[0].now)}`), button("primary", { onclick: () => keep(false) }, mine.length > 1 ? "Apply Entered Values" : `Apply Entered: ${val1(mine[0], mine[0].mine)}`)] : close);
 }
 
-// ---- a new automation: its blueprint, its name, and the settings of another one to start from
-function create() {
-  const names = [...new Map(autos.map((a) => [a.path, a.b]))].sort((x, y) => x[1].localeCompare(y[1]));
-  let path = by[sel]?.path || names[0][0], from = "";
-  const body = h("div", { class: "auto-review" }), dlg = popup("Create Automation", body), name = h("input", { type: "text", spellcheck: "false", placeholder: "Example: garden_pump", "aria-label": "Name", oninput: () => drawOk() });
-  const why = h("div", { class: "small hint" }), ok = button("primary", { onclick: () => make() }, "Create");
-  const line = (label, tipText, ctl, more = null) => h("div", { class: "new-line" }, h("span", { class: "with-info" }, label, infoButton(label, tipText)), ctl, more);
-  const copy = h("div"), drawCopy = () => { from = ""; fill(copy, dropdown([["", "None (default values)"], ...autos.filter((a) => a.path === path && !a.fresh).map((a) => [a.id, a.n])], from, (v) => { from = v; }, "Copy Settings From")); };
-  const drawOk = () => { const t = name.value.trim(), bad = t && !/^[a-z0-9_]+$/.test(t) ? "Permitted characters: lower-case letters, digits and _." : autos.some((a) => a.path === path && a.n === t) ? "Name already in use." : ""; why.textContent = bad; ok.disabled = !t || !!bad; };
-  const make = () => {
-    const like = autos.find((a) => a.path === path), base = from ? JSON.parse(J(by[from].i)) : {}, t = name.value.trim();
-    Object.keys(bps[path]).forEach((k) => { if (!(k in base) && ["entity", "device", "area"].includes(bps[path][k].t) && common({ path }, k)) base[k] = JSON.parse(J(inFile(common({ path }, k)[0], k) ?? bps[path][k].d)); });
-    const a = { id: String(Date.now()), alias: `${like.b}---${t} [package]`, n: t, path, b: like.b, file: like.file, on: true, d: from ? by[from].d : "", i: base, fresh: true };
-    autos.push(a); by[a.id] = a; sel = a.id; openOnPhone = true; SHOW = "all"; SEARCH = ""; VIEW = "settings"; dlg.close(); draw();
-  };
-  fill(body, line("Blueprint", "Defines the available settings. Blueprints themselves are not modified.", dropdown(names, path, (v) => { path = v; drawCopy(); drawOk(); }, "Blueprint")),
-    line("Name", "Displayed in the automation list. Lower-case letters, digits and _.", name, why), line("Copy Settings From", "Settings of an existing automation with the same blueprint, used as initial values.", copy),
-    h("div", { class: "actions" }, button("", { onclick: () => dlg.close() }, "Cancel"), ok));
-  drawCopy(); drawOk(); name.focus();
+// ---- a new automation (automations_create.js) put on the page, not saved yet; and one taken off it
+function add(a) {
+  autos.push(a); by[a.id] = a; sel = a.id; openOnPhone = true; SHOW = "all"; SEARCH = ""; VIEW = "settings"; bar();
 }
 // out of the file at once, after one question; a new one not saved yet is only taken off the page
 async function remove(a) {
@@ -586,3 +572,5 @@ export async function automations(id) {
   if (!autos.length && !D.unread?.length) { fill($view, card("Automations", null, none("No Records Available", "p"))); return; }
   draw();
 }
+// for the steps of a new automation
+export { add, arr, autos, bps, chart, common, count as unsaved, devKey, ents, first, grouped, inFile, lacking, must, nameOf, open, put, review, save, say, sentence, settingField, spoken, val };

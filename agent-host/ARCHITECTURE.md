@@ -1980,3 +1980,6 @@ anything, and rewrite the rules that bind it; an imported skill naming `every_5_
 - A word YAML reads as something else is quoted when written (`on`, `10:00:00`).
 - A blueprint's sentence, and which settings count in a mode, are in automations.js by the blueprint's file name; one
   with no sentence shows its description.
+- A new one is made in steps (`automations_create.js`; owner, 2027-01-02): a purpose (`TYPES`: a blueprint and the mode
+  that serves it), then only the settings its sentence names or its blueprint requires, the rest folded. A new blueprint
+  used in the villa shows by its own name until it has a line in `TYPES`.

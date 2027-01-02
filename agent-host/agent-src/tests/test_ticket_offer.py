@@ -8,6 +8,7 @@ import itertools
 import asyncio
 import os
 
+import pytest
 from helpers import make_agent
 from kiosk_fake import FakeKiosk
 from telegram_fake import BOT, FakeTelegram
@@ -282,6 +283,62 @@ def test_a_kiosk_that_holds_no_documents_still_gets_the_fault_and_says_why(tmp_p
     _press_create_under_the_page(v)
     assert v.kiosk.tickets and v.kiosk.ticket_documents == [[]]
     assert "could not be attached: this VESTA Kiosk cannot hold it yet" in v.kiosk.notes[0]
+
+
+@pytest.mark.parametrize("status, answer, told", [
+    (413, {"error": "document too large"}, "at 3.4 MB, it is larger than VESTA accepts"),
+    (413, None, "at 3.4 MB, it is larger than VESTA accepts"),              # VESTA's front door: no words of its own
+    (507, {"error": "The villa's photo storage is full: nothing more can be kept until older photos are removed."},
+     "VESTA refused it: The villa's photo storage is full: nothing more can be kept until older photos are removed"),
+    (500, None, "VESTA refused it: error 500"),
+    (404, None, "this VESTA Kiosk cannot hold it yet"),
+])
+def test_a_refused_page_gives_its_true_reason_on_the_fault(tmp_path, monkeypatch, status, answer, told):
+    # the real client, against a server answering as VESTA does
+    from aiohttp import web
+    from vesta_agent import tickets
+    from vesta_agent.kiosk import Kiosk
+    v, _ = _investigating(tmp_path, monkeypatch)
+    got = []
+
+    async def post(req):
+        got.append((req.headers["Content-Type"], len(await req.content.read())))
+        return web.json_response(answer, status=status) if answer else web.Response(text="<html>no</html>", status=status)
+
+    async def add_document(html, did=None):
+        app = web.Application()
+        app.router.add_post("/agent/v1/fm-document", post)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        await web.TCPSite(runner, "127.0.0.1", 0).start()
+        k = Kiosk(f"http://127.0.0.1:{runner.addresses[0][1]}", "token")
+        try:
+            return await k.add_document(html, did)
+        finally:
+            await k.close()
+            await runner.cleanup()
+    v.kiosk.add_document = add_document
+    monkeypatch.setattr(tickets, "read_file", lambda path: b"<html>" + b"x" * 3_400_000)
+    _press_create_under_the_page(v)
+    assert got == [("text/html; charset=utf-8", 3_400_006)]
+    assert len(v.kiosk.tickets) == 1 and v.kiosk.ticket_documents == [[]]
+    assert v.kiosk.notes[0].endswith(f"(The investigation report could not be attached: {told}.)")
+
+
+def test_a_page_vesta_could_not_be_reached_for_says_so_without_its_id(tmp_path, monkeypatch):
+    from vesta_agent.kiosk import Kiosk
+    v, _ = _investigating(tmp_path, monkeypatch)
+
+    async def add_document(html, did=None):
+        k = Kiosk("http://127.0.0.1:1", "token")                            # nothing listens there
+        try:
+            return await k.add_document(html, did)
+        finally:
+            await k.close()
+    v.kiosk.add_document = add_document
+    _press_create_under_the_page(v)
+    assert len(v.kiosk.tickets) == 1
+    assert "could not be attached: the Kiosk could not be reached (POST /agent/v1/fm-document: " in v.kiosk.notes[0]
 
 
 def test_the_real_kiosk_client_writes_the_document_ids_into_the_new_fault():
