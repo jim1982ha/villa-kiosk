@@ -137,7 +137,7 @@ ck("  ...drawn by the open issues' own card: marked frame, a check, its device i
 // owner, 2026-11-05 ("Status on top", then "state first"): a Watch card's first line says when it closes, with its (i);
 // in between, blue, under a blue strip (owner, 2026-11-22, colour code: it was the brand's green)
 const stripOf = (html) => /class="fm-record-strip strip-moving">[\s\S]*?<div class="fm-record-main"><div class="fm-record-state strip-(\w+)"><span class="fm-record-status">([^<]*)<\/span><span class="info-tip"><button type="button" class="icon-quiet small" aria-label="([^"]*)"/.exec(html);
-const checkOf = (html) => /<span class="[^"]*\bfm-record-check" aria-label="([^"]*)">/.exec(html);
+const checkOf = (html) => /<button type="button" class="info-trigger" aria-label="([^"]*)"[^>]*><span class="[^"]*\bfm-record-check">/.exec(html);
 {
   const strip = stripOf(drawn);
   ck("  ...its first line says \"Closes\" and its time, in blue (in between), what VESTA does then in its (i)",
