@@ -1,3 +1,13 @@
+## 0.12.636
+
+- **The Automations page shows only the settings that apply.** Change a mode (State, Number, Sun...) or a switch (Live Photo,
+  Prevent Operation Outside Schedule) and its own settings replace the others, in their section. Before, one never filled in
+  stood under "Default Values", such as "Undesired States".
+- **"Retune" counts only the alerts nobody answered, for each device.** Before, it counted every alert, and added up all the
+  devices of an automation.
+- **A reopened task counts only the days it was really open** in the monthly report.
+- **The same fault is no longer created twice** when VESTA's reply is lost on the way.
+
 ## 0.12.635
 
 - **Priority and Alert Title stand at one place on the Automations page:** first under "Notification", at the top right, for
