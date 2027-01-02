@@ -1,3 +1,12 @@
+## 2.496.1148
+
+- **Messages follow their new headers.** A message's title says its number and its state ("#419-P1, New"), and its last
+  line who else received it. VESTA reads messages in the new form and in the two before.
+- **The person who acted is named "by Jm"** on the Cockpit's lines, as in the messages.
+- **A report sent to the Owner and the FM is listed once,** no longer once for each.
+- **A doorbell already answered reads as closed.** Its last line was shown as part of the message; it is now read as
+  where the message stands.
+
 ## 2.496.1147
 
 - **A ticket closed on two devices counts once.** The first close is kept and the work is listed once. Anything
