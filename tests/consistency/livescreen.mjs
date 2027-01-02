@@ -80,8 +80,12 @@ function installPage() {
 const propsOf = (n) => n[Object.keys(n).find((k) => k.startsWith("__reactProps$"))] ?? {};
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+/** The screen open before this one, closed as the next opens: a page has one. */
+let before = async () => {};
+
 /** `tab(fm)` open in a window, over the Facility record `record(own)` (the pretend villa's own, changed or not). */
 export async function openScreen(tab, { record = (own) => own, role = "owner" } = {}) {
+  await before();
   const { doc, back } = installPage();
   const req = createRequire(new URL("../../package.json", import.meta.url));
   const React = req("react");
@@ -102,7 +106,9 @@ export async function openScreen(tab, { record = (own) => own, role = "owner" } 
   const box = doc.body.appendChild(doc.createElement("div"));
   const piece = React.createElement(Window, { kind: "content", label: "Cockpit", onClose() {} }, React.createElement(Tab));
   const screen = await withinVilla(world, piece);
-  await act(async () => { createRoot(box).render(screen); await wait(50); });
+  const root = createRoot(box);
+  await act(async () => { root.render(screen); await wait(50); });
+  before = () => act(() => root.unmount());
 
   const all = (want, at = doc.body, found = []) => { for (const n of at.children) { if (want(n)) found.push(n); all(want, n, found); } return found; };
   const words = (n) => n.textContent.replace(/\s+/g, " ").trim();

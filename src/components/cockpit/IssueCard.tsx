@@ -9,7 +9,7 @@ import WorkButtons, { CardStage, type CardWork } from "@/components/fm/WorkButto
 import type { RaisedFault } from "@/fm/workPress";
 import { useRecordPlace } from "@/components/fm/useRecordPlace";
 import type { RecordPlace } from "@/fm/recordPlace";
-import { cardFace, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
+import { cardFace, cardRecords, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
 import { cardLead, SourceIcons } from "@/components/fm/sourceIcons";
 import RecordCard, { type CardPart, type RecordCardProps } from "@/components/fm/RecordCard";
 import { useFmData } from "@/fm/FmDataContext";
@@ -56,9 +56,8 @@ export function CockpitAttentionRow({ card, onOpenEntity, canManage, work, onEdi
     <>
       <AttentionCard card={card} onOpenEntity={onOpenEntity} buttons={buttons} focused={focused}
         erase={cardErase(card, removeTicket, (a, token) => eraseMessage(a, token, backendFetch), villa)} />
-      {/* Open Ticket's form, under the card whose problem's button opened it (WorkButtons CardStage; LineActions' key),
-          for a profile that has the buttons */}
-      {canManage && <CardStage work={work} holds={(key) => key.startsWith(`${card.key}|`)} />}
+      {/* Open Ticket's form, under the card of its records (WorkButtons CardStage), for a profile that has the buttons */}
+      {canManage && <CardStage work={work} records={cardRecords(card)} />}
     </>
   );
 }

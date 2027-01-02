@@ -7,6 +7,7 @@
 import { useEffect, useRef } from "react";
 import { browserPort, createBackStack } from "./backStack";
 import { anyDialogUnsaved } from "@/config/pendingEdits";
+import { anyFormTyped } from "./openForms";
 import type { AppConfig } from "@/config/AppConfig";
 
 const backStack = createBackStack(browserPort);
@@ -38,12 +39,12 @@ export function closeAllWindows(max = 6): void {
 }
 
 /** What a person's "show me VESTA afresh" closes on its way: every window, as closeAllWindows, unless one holds a change
- *  still waiting for Save, which stays open (each close is the window's Cancel). False when it kept them open.
+ *  still waiting for Save or a form with something typed in it, which stays open (each close is the window's Cancel). False when it kept them open.
  *  ⚠️ ONE RULE FOR EVERY SUCH TAP (owner, 2026-12-07: the "new version" notice "is not clickable" with a menu open): the
  *  update tap asked reopen, which waits for every window to close, so with a menu open the tap did nothing visible;
  *  Upload Model already closed them first. Both now ask here. */
 export function closeWindowsForFreshView(config: AppConfig): boolean {
-  if (anyDialogUnsaved(config)) return false;
+  if (anyDialogUnsaved(config) || anyFormTyped()) return false;
   closeAllWindows();
   return true;
 }

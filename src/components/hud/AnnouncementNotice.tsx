@@ -17,6 +17,7 @@ import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { Bell, X } from "lucide-react";
 import { fmtDuration } from "@/components/panels/chartUtils";
 import { useNow } from "@/hooks/useInterval";
+import { leaveOpenForms } from "@/hooks/openForms";
 import { NoticeView } from "./Notice";
 import Window from "@/components/common/Window";
 import { useConfig } from "@/config/ConfigContext";
@@ -134,7 +135,8 @@ export function AnnouncementFullScreenView({ announcement, onDismiss, buttons, t
 /** One notice with its record's buttons (RecordButtons: the one row, wherever a record shows), and an alert's Open,
  *  which closes the notice; its ✕ stays (Notice: every notice has its ✕). ⚠️ AN ALERT'S NOTICE OPENS ITS CARD (owner,
  *  2026-12-06: it offered only its ✕), where it lives (`home`, messagesModel.caseHome: a visit's under Visits, a
- *  ticket's in the Tickets tab, marked and in view), landing there once (screen "land"). Exported for a check that
+ *  ticket's in the Tickets tab, marked and in view), landing there once (screen "land"); something typed in an open form is
+ *  asked about first, and at Keep the notice stays (hooks/openForms). Exported for a check that
  *  draws it over the pretend villa (tests/oracles/announcements.mjs). */
 export function OneNotice({ announcement, onDismiss, step, card, go, home = null }: {
   announcement: Announcement; onDismiss: () => void; step: boolean; card: CardView | null; go?: Go;
@@ -142,7 +144,7 @@ export function OneNotice({ announcement, onDismiss, step, card, go, home = null
   home?: CaseHome | null;
 }) {
   const open = card && go ? (
-    <Button className="vesta-notice-action" onClick={() => { go({ type: "land", home }); onDismiss(); }}>Open</Button>
+    <Button className="vesta-notice-action" onClick={() => leaveOpenForms(() => { go({ type: "land", home }); onDismiss(); })}>Open</Button>
   ) : undefined;
   return <AnnouncementNoticeView announcement={announcement} onDismiss={onDismiss} step={step} card={card}
     buttons={<RecordButtons record={announcement} more={open} />} />;

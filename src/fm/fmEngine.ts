@@ -31,7 +31,7 @@ export interface ScheduleStatus {
   last: FmCompletion | null;
   /** When it next falls due. null when never performed (due immediately). */
   dueAt: number | null;
-  /** Negative = days overdue. null when never performed. */
+  /** In days and parts of a day, negative once its hour has passed (its order on the board). null when never performed. */
   daysUntilDue: number | null;
   state: DueState;
 }
@@ -93,9 +93,13 @@ export function scheduleStatus(
   if (!Number.isFinite(daysUntilDue)) {
     return { schedule, last: null, dueAt: NaN, daysUntilDue: 0, state: "never" };
   }
+  // ⚠️ OVERDUE ONCE ITS DUE DAY IS OVER (architecture review, 2027-01-02): it counted from the hour of the last completion,
+  // so a task due this morning was "Overdue" at noon while its line, in calendar days (dueLine), said "Was due today"
+  // ...and due soon all of that day, however short its interval: a daily task due tonight read "On Schedule" at dawn
+  const daysLeft = calendarDaysUntil(dueAt, now);
   const state: DueState =
-    daysUntilDue < 0 ? "overdue"
-      : daysUntilDue <= schedule.everyDays * (1 - DUE_SOON_FRACTION) ? "due-soon"
+    daysLeft < 0 ? "overdue"
+      : daysLeft === 0 || daysUntilDue <= schedule.everyDays * (1 - DUE_SOON_FRACTION) ? "due-soon"
         : "ok";
   return { schedule, last, dueAt, daysUntilDue, state };
 }
@@ -111,6 +115,11 @@ export const DUE_WORDS: Record<DueState, { word: string; tone: Tone }> = {
   ok: { word: "On Schedule", tone: "ok" },
 };
 
+/** The villa's calendar days from `now` to `dueAt`: 0 today, negative once the due day is over. A task's state
+ *  (scheduleStatus) and its sentence (dueLine) both count by it. */
+const calendarDaysUntil = (dueAt: number, now: number): number =>
+  Math.round((localMidnight(dueAt) - localMidnight(now)) / DAY_MS);
+
 /** How a task stands, as a sentence WITHOUT its date — "3 days overdue", "Due today", "Due in 12 days", "No completion
  *  recorded yet". The date is the reader's: a screen appends it in its locale (shortDate), a document in the fixed
  *  form (dateText.docDate). ⚠️ The sentence lived in the Schedule tab alone; the recap said "Overdue by 3d". */
@@ -118,9 +127,9 @@ export function dueLine(st: Pick<ScheduleStatus, "state" | "dueAt">, now = Date.
   if (st.state === "never") return "No completion recorded";
   // ⚠️ CALENDAR DAYS AT THE VILLA (architecture review, 2027-01-01): it rounded 24-hour spans, so a task due yesterday
   // evening read "Due today (by 31/12/2026)" in a recap made the next morning, and so did one due tomorrow at dawn
-  const d = Math.round((localMidnight(st.dueAt ?? now) - localMidnight(now)) / DAY_MS);
+  const d = calendarDaysUntil(st.dueAt ?? now, now);
   if (d < 0) return `${countOf(Math.abs(d), "day")} overdue`;
-  if (d === 0) return st.state === "overdue" ? "Was due today" : "Due today";
+  if (d === 0) return "Due today";
   return `Due in ${countOf(d, "day")}`;
 }
 
@@ -822,16 +831,34 @@ export function withTicketPatch(d: FmData, id: string, patch: Partial<FmTicket>,
 export type TicketStep = { who?: string; note?: string; photoIds: string[] };
 export type TicketCost = Omit<FmCost, "id" | "at" | "photoIds">;
 
+/** Did a person type or attach something to this step or completion (who did the work, a note, a photo, a cost)? */
+export const saysSomething = (s: { who?: string; note?: string; photoIds: readonly string[]; costId?: string }): boolean =>
+  !!s.who?.trim() || !!s.note?.trim() || s.photoIds.length > 0 || !!s.costId;
+
+/** Is the work of `t`'s last close filed already, a completion since it was last open? None after a close with nothing
+ *  done (No Action Needed, the VESTA Agent's clear). */
+export function closeFiled(completions: readonly FmCompletion[], t: FmTicket): boolean {
+  const opened = statusChanges(t).filter((u) => !isTicketResolved(u)).pop();
+  const since = opened ? Date.parse(opened.at) : -Infinity;
+  return completions.some((c) => c.ticketId === t.id && Date.parse(c.at) >= since);
+}
+
 export function withTicketAdvanced(
   d: FmData, id: string, to: FmTicket["status"], step: TicketStep, cost: TicketCost | undefined, k: FmStamp, by?: Role,
 ): FmData {
-  if (!d.tickets.some((t) => t.id === id)) return d;
+  const ticket = d.tickets.find((t) => t.id === id);
+  if (!ticket) return d;
   const at = k.now;
   const resolving = to === "resolved";
+  // ⚠️ A CLOSE COUNTS ONCE (architecture review, 2027-01-02): a ticket closed meanwhile on another device and closed again
+  // here took a second close and filed the work twice. Its first close stays, as withTicketClosed's; what was typed or
+  // attached to this one is kept as work on it, never lost, and so is the work itself when the first close filed none
+  const closedAlready = resolving && isTicketResolved(ticket);
+  if (closedAlready && !cost && !saysSomething(step) && closeFiled(d.completions, ticket)) return d;
   const costId = resolving && cost ? k.id("co") : undefined;
   return {
     ...d,
-    tickets: d.tickets.map((t) => (t.id !== id ? t : {
+    tickets: d.tickets.map((t) => (t.id !== id ? t : closedAlready ? { ...t, photoIds: [...t.photoIds, ...step.photoIds] } : {
       ...withoutClose(t),
       status: to,
       ...(resolving ? { resolvedAt: at } : {}),
@@ -858,12 +885,15 @@ export function withTicketAdvanced(
 
 /** One device's faults moved together, in ONE edit (owner, 2026-10-14: "Mark in progress" takes on a whole card —
  *  one ticket per device, each fault still its own record so the VESTA Agent can clear it alone). The cost, when
- *  resolving, is filed once, on the first. */
+ *  resolving, is filed once, on the first. One closed meanwhile comes
+ *  after those still open, and is left out once its work is filed, unless they all are (withTicketAdvanced). */
 export function withTicketsAdvanced(
   d: FmData, ids: readonly string[], to: FmTicket["status"], step: TicketStep, cost: TicketCost | undefined,
   k: FmStamp, by?: Role,
 ): FmData {
-  return ids.reduce((acc, id, i) => withTicketAdvanced(acc, id, to, step, i === 0 ? cost : undefined, k, by), d);
+  const closed = new Map(to === "resolved" ? d.tickets.filter(isTicketResolved).map((t) => [t.id, t]) : []);
+  const left = [...ids.filter((id) => !closed.has(id)), ...ids.filter((id) => { const t = closed.get(id); return !!t && !closeFiled(d.completions, t); })];
+  return (left.length > 0 ? left : ids).reduce((acc, id, i) => withTicketAdvanced(acc, id, to, step, i === 0 ? cost : undefined, k, by), d);
 }
 
 /** The note a one-step close leaves on the fault's history. */

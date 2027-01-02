@@ -447,6 +447,8 @@ export interface CardView {
   /** The Facility records a hold on the card erases (superadmin), with VESTA's messages it tells: a closed card's
    *  fault, as every other record under Closed (owner, 2026-11-07); absent on a card nothing erases. */
   erases?: string[];
+  /** The fault a cleared card (Monitored, Closed) tells. */
+  cleared?: string;
   /** The ticket it stands for: on a ticket's one card (ticketCard), drawn by the Tickets tab and by its alert's notice,
    *  whose Open opens that ticket there (messagesModel.caseHome). */
   ticket?: string;
@@ -478,6 +480,10 @@ export interface CardView {
    *  opens this Cockpit tab, where each problem it counts has its one card. Counted as one open issue. */
   linksTo?: LinkTab;
 }
+
+/** The Facility records a card draws: its problems', or the fault it tells once cleared. Which card a form about a record belongs under (fm/ListEditor). */
+export const cardRecords = (c: CardView): string[] =>
+  [...c.lines.flatMap((l) => l.records.map((r) => r.id)), ...(c.cleared ? [c.cleared] : [])];
 
 /** ⚠️ EVERY CARD SAYS WHEN, AND A PROBLEM HAS ONE TIME (owner, 2026-11-01: an issue's row said 01:07, its escalation, its
  *  ticket said 00:19, the opening, of the same alert: "it shall be the same time"): when its lead problem began
@@ -704,7 +710,7 @@ function clearedCard(t: FmTicket, did: string, opts: CardsOpts, own: Pick<CardVi
   const device = cardDevice(card, t.room, { entityMap, entities, resolvedRooms, deviceOf: devices.deviceOf });
   const title = faultName(t);
   return [{
-    ...own,
+    ...own, cleared: t.id,
     // a hidden device's card has its room too (recordCardRoom, owner 2026-12-18)
     ...cardHead(device, title, recordCardRoom(card, t.room, resolvedRooms)),
     entityId: device?.key,

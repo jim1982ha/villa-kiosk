@@ -12,13 +12,14 @@
 
 import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Pencil, TriangleAlert } from "lucide-react";
-import WorkButtons, { CardStage, WorkButton, useCardWork } from "@/components/fm/WorkButtons";
+import WorkButtons, { CardStage, StageDrawn, WorkButton, useCardWork, type Stage } from "@/components/fm/WorkButtons";
+import { useListEditor } from "@/components/fm/ListEditor";
 import { helpAsked, ticketActions, workRecord } from "@/fm/deviceWork";
 import { useFmData } from "@/fm/FmDataContext";
 import Button from "@/components/common/Button";
 import { usePanelActions } from "./PanelActionsContext";
 import { lateTaskLink, type LateTask } from "@/config/attention";
-import { deviceWindow, drawnLines, type CaseLine, type DeviceWindow } from "@/config/deviceWindow";
+import { deviceWindow, lineRecords, type CaseLine, type DeviceWindow } from "@/config/deviceWindow";
 import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
 import { cardFace, foldWords } from "@/config/cockpitCard";
 import { FoldToggle } from "@/components/common/FoldedList";
@@ -44,7 +45,7 @@ export function DeviceIssues({ onOpen }: {
   if (!faults) return null;
   // folded again for another device (its window opened from this one)
   return <>
-    {lines.length > 0 && <DeviceCards key={faults.ids.join("|")} lines={lines} faults={faults} onOpen={onOpen} />}
+    <DeviceCards key={faults.ids.join("|")} lines={lines} faults={faults} onOpen={onOpen} />
     {late.length > 0 && <LateTaskLinks tasks={late} open={faults.openSchedule} />}
   </>;
 }
@@ -92,27 +93,35 @@ export function useIssueLineSays(kind: "unavailable" | "alarm", entityId: string
  *  ⚠️ A TICKET'S LINE IS ITS CARD'S STRIP (owner, 2026-12-31: "instead of showing the text as a link … consistently show
  *  a card … the header shall be the same colour as a opened ticket"): each ticket in progress is a line of its own, in its
  *  card's strip colour (RecordCard.stripTone) with its card's icons; open, the Tickets tab's own card (TicketCard) and
- *  its buttons, its Edit opening its form there. */
-function DeviceCards({ lines: all, faults, onOpen }: {
+ *  its buttons, its Edit opening its form there.
+ *  ⚠️ A FORM BEING FILLED IN STAYS, ITS LINE OPEN (review, 2027-01-01): the device turning red moves its ticket to the
+ *  issue card, and what was typed in the ticket's Close form went with its line. The form follows its record (ListEditor),
+ *  and stands alone when no line of the window says it any more. */
+function DeviceCards({ lines, faults, onOpen }: {
   lines: readonly CaseLine[]; faults: NonNullable<ReturnType<typeof usePanelActions>["faults"]>;
   onOpen?: (open: boolean) => void;
 }) {
   // ONE carrier per window, as one per Inbox: a second card's question puts the first one's buttons back
-  const work = useCardWork();
-  const formOf = (ticket: string) => `ticket:${ticket}`;
-  const lines = drawnLines(all, (ticket) => work.staging?.key === formOf(ticket));
-  /** The line open: "issues", a ticket's id; null: all folded. */
-  const [shown, setShown] = useState<string | null>(null);
+  const editor = useListEditor<Stage>(lines.flatMap(lineRecords));
+  const work = useCardWork(editor);
+  /** The line opened: "issues", a ticket's id; null: all folded. */
+  const [chosen, setShown] = useState<string | null>(null);
+  // the line whose card the open form is under is the one open, and stays so once the form closes
+  const writing = lines.find(editor.inRow(lineRecords).holds)?.key;
+  const shown = writing ?? chosen;
+  useEffect(() => { if (writing) setShown(writing); }, [writing]);
   // a line that went (its issue closed, its ticket finished) is not open
-  const open = lines.some((l) => l.key === shown);
+  const open = !!work.staging || lines.some((l) => l.key === shown);
   const toggle = (line: string) => work.guarded(() => setShown((s) => (s === line ? null : line)));
   // a line that went is folded for good: a new issue later does not open unasked
   useEffect(() => { if (!open) setShown(null); }, [open]);
   // told as it changes, and folded when the lines go (the last one closed, another device)
   useEffect(() => { onOpen?.(open); }, [open, onOpen]);
   useEffect(() => () => onOpen?.(false), [onOpen]);
+  if (lines.length === 0 && !work.staging) return null;
   return (
     <div className="panel-issues">
+      <StageDrawn work={work} />
       {lines.map((line) => {
         if (line.kind === "issues") return (
           <Fragment key={line.key}>
@@ -139,9 +148,9 @@ function DeviceCards({ lines: all, faults, onOpen }: {
             {shown === t.id && (
               <div>
                 <TicketCard ticket={t} onOpenEntity={() => work.guarded(() => faults.showTicket(t.id))}
-                  actions={<WorkButtons actions={ticketActions(records)} cardKey={formOf(t.id)} work={work} asked={helpAsked(records)}
+                  actions={<WorkButtons actions={ticketActions(records)} cardKey={t.id} work={work} asked={helpAsked(records)}
                     onOpen={(go) => (go.to === "raiseTicket" ? faults.raiseTicket(go.id) : faults.editTicket(go.id))} />} />
-                <CardStage work={work} holds={(key) => key === formOf(t.id)} />
+                <CardStage work={work} records={[t.id]} />
               </div>
             )}
           </Fragment>

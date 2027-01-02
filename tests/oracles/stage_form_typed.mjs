@@ -21,6 +21,7 @@ globalThis.fetch = async (url, init) => { if (init?.method && init.method !== "G
 const h = React.createElement;
 const { TypedForms, useFormGuard, useTypedForm } = await import("@/components/common/Window");
 const { useCardWork } = await import("@/components/fm/WorkButtons");
+const { useListEditor } = await import("@/components/fm/ListEditor");
 const { FmDataProvider } = await import("@/fm/FmDataContext");
 const { ConfigProvider } = await import("@/config/ConfigContext");
 const { ProfileProvider } = await import("@/auth/ProfileContext");
@@ -30,9 +31,9 @@ const world = await pretendVilla({ role: "owner" });
 
 let win, work, form;
 const action = (kind, ids) => ({ kind, ids, ...WORK_ACTIONS[kind] });
-/** The stage form's frame: drawn while the card's form is open (WorkButtons CardStage), typed into by `form.onChange`. */
+/** The stage form's frame: drawn while the card's form is open (WorkButtons StageDrawn), typed into by `form.onChange`. */
 const Form = () => { form = useTypedForm(); return null; };
-const Cards = () => { work = useCardWork(); return work.staging ? h(Form, { key: `${work.staging.key}>${work.staging.to}` }) : null; };
+const Cards = () => { work = useCardWork(useListEditor([])); return work.staging ? h(Form, { key: work.staging.to }) : null; };
 const Win = () => { win = useFormGuard(); return h(TypedForms.Provider, { value: win.forms }, h(Cards)); };
 await render(h(ConfigProvider, { world: world.config }, h(ProfileProvider, { world: world.profile },
   h(HAStateProvider, { world: world.ha }, h(FmDataProvider, { world: world.fm }, h(Win))))));
@@ -74,7 +75,7 @@ await press(ticket, action("editTicket", [ticket]));
 ck("Edit Ticket on another card while a form holds something typed: the window asks first", win.asking && !opened.includes("editTicket"),
   { asking: win.asking, opened });
 await act(() => win.keep());
-ck("  ...Keep: the form and what was typed stay", !!work.staging && opened.length === 0, { staging: work.staging?.key, opened });
+ck("  ...Keep: the form and what was typed stay", !!work.staging && opened.length === 0, { staging: work.staging?.to, opened });
 
 // nothing typed: another button acts at once, the form closing with it
 opened.length = 0;

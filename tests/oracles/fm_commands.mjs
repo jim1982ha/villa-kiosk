@@ -144,4 +144,33 @@ console.log("\n  Done · Need help · Open Ticket on every issue card (owner, 20
   ck("  ...a device in no room: no room stored, never \"Other\"", none.entityId === "light.roomless" && !("room" in none), none);
 }
 
+// ⚠️ A CLOSE COUNTS ONCE (architecture review, 2027-01-02)
+console.log("\n  Close on a ticket closed meanwhile:");
+{
+  const at = (now, by) => ({ now, id: (p) => `${p}${++n}`, by });
+  const close = (d, ids, more, now, by) => applyFmCommand(d, { type: "advanceTickets", ids, to: "resolved", step: { photoIds: [] }, ...more }, at(now, by));
+  const one = applyFmCommand(EMPTY, { type: "addTicket", asTicket: true, ticket: { title: "Dripping tap", photoIds: [] } }, k("owner"));
+  const id = one.tickets[0].id;
+  const shut = close(one, [id], {}, "2026-10-14T08:00:00.000Z", "owner");
+  const twice = close(shut, [id], {}, "2026-10-14T09:00:00.000Z", "ops");
+  ck("nothing entered: the first close stays, no second step, the work filed once", JSON.stringify(twice) === JSON.stringify(shut), twice);
+  const cost = { amountIdr: 5000, category: "minor", label: "Washer" };
+  const told = close(shut, [id], { step: { note: "Washer changed", photoIds: ["p1"] }, cost }, "2026-10-14T09:00:00.000Z", "ops");
+  ck("work and a cost entered: kept, still closed once, at its first moment", told.tickets[0].updates.length === shut.tickets[0].updates.length
+     && told.tickets[0].resolvedAt === "2026-10-14T08:00:00.000Z" && told.completions.at(-1).note === "Washer changed"
+     && told.costs.length === 1 && told.completions.at(-1).costId === told.costs[0].id && told.tickets[0].photoIds.join() === "p1", told);
+  const two = applyFmCommand(shut, { type: "addTicket", asTicket: true, ticket: { title: "Loose seal", photoIds: [] } }, k("owner"));
+  const other = two.tickets[1].id;
+  const both = close(two, [id, other], { cost }, "2026-10-14T09:00:00.000Z", "ops");
+  ck("two tickets of a device, one closed already: the other closes, with the cost", both.tickets[1].status === "resolved" && both.completions.length === 2
+     && both.completions.at(-1).ticketId === other && both.completions.at(-1).costId === both.costs[0].id, both.completions);
+  const none = applyFmCommand(one, { type: "closeTickets", ids: [id] }, at("2026-10-14T08:00:00.000Z", "owner"));
+  const after = close(none, [id], {}, "2026-10-14T09:00:00.000Z", "ops");
+  ck("closed with No Action Needed, then Done: still closed once, the work filed", after.completions.length === 1
+     && after.tickets[0].updates.length === none.tickets[0].updates.length && after.tickets[0].resolvedAt === "2026-10-14T08:00:00.000Z", after);
+  ck("  ...pressed again: nothing more", close(after, [id], {}, "2026-10-14T09:30:00.000Z", "ops").completions.length === 1);
+  const back = applyFmCommand(shut, { type: "advanceTickets", ids: [id], to: "in_progress", step: { photoIds: [] } }, at("2026-10-14T10:00:00.000Z", "owner"));
+  ck("reopened then closed again: a second close, and its work, as it is one", close(back, [id], {}, "2026-10-14T11:00:00.000Z", "owner").completions.length === 2);
+}
+
 done("✅ every Facility change is one command, who and when stamped there");

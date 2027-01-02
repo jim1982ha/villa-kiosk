@@ -49,8 +49,9 @@ console.log("  the merge, by value:");
 const fault = { id: "t1", title: "Pool pump not running", status: "open", openedAt: "2026-10-23T08:00:00Z", photoIds: [], updates: [] };
 function villa() {
   const store = { doc: { ...structuredClone(EMPTY_FM_DATA), tickets: [fault] }, rev: 1 };
-  const fetch = async () => ({ doc: structuredClone(store.doc), rev: String(store.rev), raw: {} });
+  const fetch = async () => (store.down ? null : { doc: structuredClone(store.doc), rev: String(store.rev), raw: {} });
   const save = async (next, rev) => {
+    if (store.down) return { ok: false, conflict: false };
     if (rev !== String(store.rev)) return { ok: false, conflict: true };
     store.doc = structuredClone(next); store.rev++; return { ok: true, rev: String(store.rev) };
   };
@@ -110,6 +111,70 @@ console.log("\n  the other way round: the phone starts it, the tablet closes it:
      t1(v.store.doc));
   ck("  ...one fault still", valid(v.store.doc), t1(v.store.doc));
   ck("the tablet says so", tablet.said === CHANGED_ON_ANOTHER_DEVICE && t1(tablet.screen).status === "in_progress");
+}
+
+// ⚠️ A CLOSE COUNTS ONCE (architecture review, 2027-01-02): both Dones were filed as work, listed and counted twice
+console.log("\n  Done pressed on both, neither having seen the other:");
+{
+  const DONE = { type: "advanceTickets", ids: ["t1"], to: "resolved", step: { photoIds: [] } };
+  const two = async (second, cost) => {
+    const v = villa();
+    const phone = await v.device("owner"), tablet = await v.device("ops");
+    await phone.run(DONE, "2026-10-23T10:00:05Z");
+    await tablet.run({ ...DONE, step: { photoIds: [], ...second }, ...(cost ? { cost } : {}) }, "2026-10-23T10:00:09Z");
+    const landed = JSON.stringify(v.store.doc);
+    await tablet.refresh(); await phone.refresh();
+    return { v, phone, tablet, still: JSON.stringify(v.store.doc) === landed };
+  };
+  const plain = await two({});
+  ck("one close, the first, and the work filed once", t1(plain.v.store.doc).resolvedAt === "2026-10-23T10:00:05Z"
+     && plain.v.store.doc.completions.map((c) => c.by).join() === "Owner" && valid(plain.v.store.doc), plain.v.store.doc.completions);
+  ck("  ...the tablet that pressed second shows the same, and says so", plain.tablet.screen.completions.length === 1 && plain.tablet.said === CHANGED_ON_ANOTHER_DEVICE,
+     { completions: plain.tablet.screen.completions, said: plain.tablet.said });
+  ck("  ...and sends nothing back at the next refresh", plain.still);
+  const note = await two({ note: "Replaced the capacitor" });
+  ck("the second one with a note typed: closed once, the note kept as work done", statusChanges(t1(note.v.store.doc)).filter((u) => u.status === "resolved").length === 1
+     && note.v.store.doc.completions.some((c) => c.note === "Replaced the capacitor") && note.tablet.screen.completions.length === 2, note.v.store.doc.completions);
+  const name = await two({ who: "Made" });
+  ck("  ...a name typed, or a photo taken: kept too", name.v.store.doc.completions.some((c) => c.who === "Made")
+     && (await two({ photoIds: ["p1"] })).v.store.doc.completions.some((c) => c.photoIds.join() === "p1"), name.v.store.doc.completions);
+  const paid = await two({}, { amountIdr: 5000, category: "minor", label: "Capacitor" });
+  ck("  ...a cost entered: kept, with its work", paid.v.store.doc.costs.length === 1 && paid.v.store.doc.completions.some((c) => c.costId === paid.v.store.doc.costs[0].id),
+     { costs: paid.v.store.doc.costs, completions: paid.v.store.doc.completions });
+}
+// ⚠️ RELEASE REVIEW, 2027-01-02: what counts as the second close of the same work
+for (const [name, touched] of [["nobody else changed the ticket", false], ["another device renamed it meanwhile", true]]) {
+  const DONE = { type: "advanceTickets", ids: ["t1"], to: "resolved", step: { photoIds: [] } };
+  const v = villa();
+  const phone = await v.device("owner");
+  await phone.run(DONE, "2026-10-23T10:00:00Z");
+  const tablet = await v.device("ops");
+  v.store.down = true;
+  await phone.run({ ...DONE, to: "in_progress" }, "2026-10-23T11:00:00Z");
+  await phone.run(DONE, "2026-10-23T12:00:00Z");
+  v.store.down = false;
+  if (touched) await tablet.run({ type: "updateTicket", id: "t1", patch: { title: "Renamed" } }, "2026-10-23T12:30:00Z");
+  await phone.run({ type: "updateTicket", id: "none", patch: {} }, "2026-10-23T12:40:00Z");   // the next refresh's retry
+  ck(`closed, then reopened and closed again offline, ${name}: both works are kept, in the store and on the screen`,
+     v.store.doc.completions.length === 2 && phone.screen.completions.length === 2 && t1(v.store.doc).resolvedAt === "2026-10-23T12:00:00Z" && valid(v.store.doc),
+     { store: v.store.doc.completions.length, screen: phone.screen.completions.length });
+}
+{
+  const v = villa();
+  const phone = await v.device("owner"), tablet = await v.device("ops");
+  await phone.run({ type: "closeTickets", ids: ["t1"] }, "2026-10-23T10:00:00Z");
+  await tablet.run({ type: "advanceTickets", ids: ["t1"], to: "resolved", step: { photoIds: [] } }, "2026-10-23T10:01:00Z");
+  ck("No Action Needed first, then Done on a device that had not seen it: closed once, the work filed", t1(v.store.doc).resolvedAt === "2026-10-23T10:00:00Z"
+     && v.store.doc.completions.length === 1 && tablet.screen.completions.length === 1 && valid(v.store.doc), v.store.doc.completions);
+}
+{
+  // closed here while this device's own first try landed unanswered: its close is the one in the store, its work stays
+  const v = villa();
+  const phone = await v.device("owner");
+  const before = phone.doc.baseline;
+  await phone.run({ type: "advanceTickets", ids: ["t1"], to: "resolved", step: { photoIds: [] } }, "2026-10-23T10:00:05Z");
+  const again = F.applyFmDiff(v.store.doc, F.diffFmData(before, phone.screen));
+  ck("a close sent twice by the same device: its work is there, once", again.completions.length === 1, again.completions);
 }
 
 console.log("\n  the phone renames the fault; the tablet, its copy older, taps Started:");

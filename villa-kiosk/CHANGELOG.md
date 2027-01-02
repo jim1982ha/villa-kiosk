@@ -1,3 +1,14 @@
+## 2.496.1147
+
+- **A ticket closed on two devices counts once.** The first close is kept and the work is listed once. Anything
+  entered with the second close (a note, a name, a photo, a cost) is kept.
+- **Text entered under a ticket's card is no longer lost.** When another device closes or changes the ticket, the Close
+  or Open Ticket form stays with its text and follows the card.
+- **Notices ask before unsaved entries are lost.** Open on a notice, and the tap on "New version of VESTA available",
+  now ask "Discard Changes?" first.
+- **A task is overdue only once its due day is over.** A task due today says "Due Soon" all day, in the Schedule and in
+  the Recap.
+
 ## 2.496.1146
 
 - **VESTA uses one formal wording on every screen:** short labels, one name for each thing, and messages that state what

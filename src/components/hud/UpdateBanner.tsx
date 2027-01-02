@@ -9,12 +9,14 @@
 // ⚠️ THE TAP CLOSES THE WINDOWS (owner, 2026-12-07: "the button is not clickable" with a menu open). The reload waits
 // until no window is open (utils/reopen), so a tap over an open window did nothing you could see. It now closes them
 // first (closeWindowsForFreshView, as Upload Model does); a window holding a change not yet saved stays open, and the
-// notice then says what it waits for.
+// notice then says what it waits for. A form with something typed in it is asked about first (leaveOpenForms): Keep, and
+// nothing happens.
 
 import { useState, useSyncExternalStore } from "react";
 import { RefreshCw } from "lucide-react";
 import { applyUpdate, subscribeUpdate, updateReady } from "@/utils/swUpdate";
 import { closeWindowsForFreshView } from "@/hooks/useBackToClose";
+import { leaveOpenForms } from "@/hooks/openForms";
 import { useConfig } from "@/config/ConfigContext";
 import { NoticeView } from "./Notice";
 
@@ -23,10 +25,10 @@ export default function UpdateBanner() {
   const { config } = useConfig();
   const [waitsForSave, setWaitsForSave] = useState(false);
   if (!ready) return null;
-  const tap = () => {
+  const tap = () => leaveOpenForms(() => {
     setWaitsForSave(!closeWindowsForFreshView(config));
     applyUpdate();
-  };
+  });
   return (
     <NoticeView tone="info" icon={<RefreshCw size={16} />} leaves="tapped" onTap={tap}>
       {waitsForSave

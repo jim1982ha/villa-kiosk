@@ -58,7 +58,7 @@ export default function ContractTermsEditor() {
   }
   return (
     // its explanation is its (i), never a paragraph (owner, 2026-10-22)
-    <FmForm title={<span className="with-tip">Spend Parameters
+    <FmForm onDiscard={() => setOpen(false)} title={<span className="with-tip">Spend Parameters
         <InfoTip label="Spend Parameters Information">
           Applies to all devices. {terms.currency
             ? <>Amounts are stated in {terms.currency}, the villa's currency.</>

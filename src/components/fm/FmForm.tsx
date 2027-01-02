@@ -25,7 +25,7 @@ import { useTypedForm, useWindowLeave } from "@/components/common/Window";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { scrollBehaviour } from "@/hooks/useInView";
 
-export default function FmForm({ title, when, tone = "moving", onHoldWhen, children, under = false, onCancel }: {
+export default function FmForm({ title, when, tone = "moving", onHoldWhen, children, under = false, onCancel, onDiscard = onCancel }: {
   /** ⚠️ ITS HEADING IS A CARD'S STRIP, DRAWN HERE FOR EVERY FORM (owner, 2026-12-31: "it shall use the same code
    *  consistently, so it's always formatted consistently"): RecordCard's own strip, blue unless its card is another colour. */
   title: ReactNode;
@@ -39,13 +39,17 @@ export default function FmForm({ title, when, tone = "moving", onHoldWhen, child
   under?: boolean;
   /** Its Cancel: Escape and Back take it too (asking first while something is typed). */
   onCancel?: () => void;
-}) {
+} & ({ onCancel: () => void; onDiscard?: undefined } | {
+  /** A form with no such Cancel: closes it when another part of the page takes the person away (leaveOpenWindows). */
+  onDiscard: () => void; onCancel?: undefined;
+})) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
     const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-    const shown = (under && node.previousElementSibling) || node;
+    // ...its place is its card's neighbour, wherever the list drew that card (ListEditor FormSlot)
+    const shown = (under && node.closest(".fm-form-under")?.previousElementSibling) || node;
     shown.scrollIntoView?.({ block: "start", behavior: scrollBehaviour() });
     // a box that took the focus as it opened keeps it (who opened a ticket, its code given on the card)
     if (!node.contains(document.activeElement)) node.focus({ preventScroll: true });
@@ -59,7 +63,7 @@ export default function FmForm({ title, when, tone = "moving", onHoldWhen, child
   }, []);
   const leave = useWindowLeave();
   useBackToClose(leave(onCancel ?? (() => {})), !!onCancel);
-  return <div ref={ref} tabIndex={-1} className={`fm-form${under ? " fm-form-under" : ""}`} {...useTypedForm()}>
+  return <div ref={ref} tabIndex={-1} className="fm-form" {...useTypedForm(onDiscard)}>
     <FormStrip title={title} when={when} tone={tone} onHold={onHoldWhen} />
     {children}
   </div>;

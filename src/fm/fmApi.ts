@@ -7,15 +7,15 @@
 import { ingressPath } from "@/ha/ingress";
 import {
   EMPTY_FM_DATA, FM_COLLECTIONS, NOT_STATUS_CHANGE_KINDS,
-  type FmCollection, type FmData, type FmSavedDocument, type FmTicket, type FmTicketUpdate, recapKind,
+  type FmCollection, type FmCompletion, type FmData, type FmSavedDocument, type FmTicket, type FmTicketUpdate, recapKind,
 } from "./fmTypes";
 import { backendFetch } from "@/auth/sessionLost";
 import { heldReader } from "@/utils/storeRead";
 import { sameData } from "@/utils/sameData";
 import { refusalOf, storeSaveResult } from "@/utils/storeSave";
-import type { FmRetention } from "./fmEngine";
+import { closeFiled, isTicketResolved, saysSomething, type FmRetention } from "./fmEngine";
 import {
-  keyBy, diffKeyed, applyKeyedMerging, keyedDiffIsEmpty, mergeItem, mineWins, names,
+  keyBy, diffKeyed, applyKeyedMerging, keepItems, keyedDiffIsEmpty, mergeItem, mineWins, names,
   type FieldMerge, type KeyedDiff, type StoreFetch, type StoreSaveResult,
 } from "@/utils/keyedSync";
 import type { UnsentCopy, UnsentKeeper } from "@/utils/syncedDocument";
@@ -207,9 +207,29 @@ export function fmDiffIsEmpty(diff: FmDataDiff): boolean {
   return FM_COLLECTIONS.every((k) => keyedDiffIsEmpty(diff[k]));
 }
 
+/** The completions in `diff` of a close that came second: in `store`, the record as the other devices left it, the fault
+ *  was closed since this device read it, by a close that is not this device's own, and its work is filed.
+ *  ⚠️ A CLOSE COUNTS ONCE (architecture review, 2027-01-02): Done pressed on two devices kept the first close (mergeTicket)
+ *  and both completions, the work listed and counted twice. One that says something a person typed or attached stays
+ *  (fmEngine.saysSomething). ⚠️ A CLOSE THIS DEVICE KNEW IS NOT A SECOND ONE (release review, 2027-01-02): a ticket it
+ *  reopened and closed again while out of reach lost the work of that new close. */
+function secondCloses(diff: FmDataDiff, store: FmData): ReadonlySet<string> {
+  return new Set(Object.values(diff.completions.set).filter((r) => {
+    const c = r as FmCompletion, id = c.ticketId;
+    if (!id || (diff.completions.was && c.id in diff.completions.was) || saysSomething(c) || !names(diff.tickets, id)) return false;
+    const theirs = store.tickets.find((t) => t.id === id), was = diff.tickets.was?.[id] as FmTicket | undefined;
+    if (!theirs || !isTicketResolved(theirs) || (was && isTicketResolved(was) && was.resolvedAt === theirs.resolvedAt)) return false;
+    // its close is the step of the same moment: in the store's history, it is this one that counted
+    return !(theirs.updates ?? []).some((u) => u.at === c.at && u.status === "resolved") && closeFiled(store.completions, theirs);
+  }).map((c) => c.id));
+}
+
 /** Replay one device's changes onto the server's freshest copy. A fault `target` holds changed since the copy the
- *  change was made against is merged field by field, `target`'s value kept on a field both changed (mergeTicket). */
-export function applyFmDiff(target: FmData, diff: FmDataDiff): FmData {
+ *  change was made against is merged field by field, `target`'s value kept on a field both changed (mergeTicket); the
+ *  completion of a close that came second goes with it (secondCloses). */
+export function applyFmDiff(target: FmData, sent: FmDataDiff): FmData {
+  const second = secondCloses(sent, target);
+  const diff = second.size === 0 ? sent : keepItems(sent, (part, id, _item, deleted) => part !== "completions" || deleted || !second.has(id));
   const out = { ...target } as Record<string, unknown>;
   for (const k of FM_COLLECTIONS) {
     out[k] = Object.values(k === "tickets"
@@ -267,7 +287,9 @@ export function foldOthers(screen: FmData, pushed: { synced: FmData; others: FmD
     if (r.clashed.length > 0) changedOnBoth.push(id);
   }
   const laid = applyFmDiff(screen, mineWins(pushed.others, mine));
-  const doc = { ...laid, tickets: laid.tickets.map((t) => merged[t.id] ?? t) };
+  // ...and the completion of a close of its own that came second leaves the screen, as the push left it out of the store
+  const second = secondCloses(mine, applyFmDiff(pushed.synced, pushed.others));
+  const doc = { ...laid, tickets: laid.tickets.map((t) => merged[t.id] ?? t), completions: laid.completions.filter((c) => !second.has(c.id)) };
   return { doc: pushed.next ? withCorrections(doc, pushed.next) : doc, changedOnBoth, removedElsewhere };
 }
 

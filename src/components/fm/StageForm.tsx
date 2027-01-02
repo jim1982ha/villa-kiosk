@@ -7,7 +7,7 @@
 // ⚠️ IN PLACE, UNDER ITS CARD (owner, 2026-12-23: "Yes to all" on "'Open a ticket' opens under its card, like the other
 // Cockpit forms"): this was a separate window over the Cockpit (FaultStageModal) while the Tickets tab's Open Ticket, a
 // task's Log and the Spend forms opened in place. It is drawn in the one frame of every Cockpit form (FmForm), under
-// the card whose button opened it (WorkButtons CardStage), so the form stays beside the alert it is about. The card
+// the card whose button opened it (WorkButtons CardStage, StageDrawn), so the form stays beside the alert it is about. The card
 // above it names the records: the form does not say them again.
 //
 // Everything except the transition itself is optional. A form that BLOCKS progress until it is filled in gets
@@ -21,6 +21,7 @@ import { useRecordRoom } from "@/config/VillaModel";
 import { faultTitle, isTicketResolved, parseAmount } from "@/fm/fmEngine";
 import type { FmTicket, FmTicketStatus } from "@/fm/fmTypes";
 import { WHO_OPENED } from "@/fm/faultNotes";
+import { CHANGED_ON_ANOTHER_DEVICE } from "@/fm/fmSave";
 import EvidenceRow from "./EvidenceRow";
 import NotesField from "./NotesField";
 import CostFields from "./CostFields";
@@ -55,7 +56,7 @@ export default function StageForm({
   to: FmTicketStatus;
   onClose: () => void;
 }) {
-  const { advanceTickets } = useFmData();
+  const { data, advanceTickets } = useFmData();
   const roomOf = useRecordRoom();
   const ticket = tickets[0];
   const { who, setWho, note, setNote, photoIds, setPhotoIds, amount, setAmount, work } = useWorkFields();
@@ -83,19 +84,28 @@ export default function StageForm({
   const amountIdr = asksCost ? parseAmount(amount) : 0;
 
   const submit = async () => {
+    // the records as they are now: one changed, or set on another device, since this form opened is filed as it stands
+    const now = tickets.map((t) => data.tickets.find((x) => x.id === t.id)).filter((t): t is FmTicket => !!t);
+    // a fault closed, or a closed one reopened, on another device meanwhile: that came first, as when the two meet in the
+    // store (fmApi mergeTicket), and the others go on; none left, what is typed stays here. A close is filed as it is
+    // (withTicketsAdvanced).
+    const moving = asksCost ? now : now.filter((t) => isTicketResolved(t) === isTicketResolved(tickets.find((x) => x.id === t.id)!));
+    if (moving.length === 0) { setFailed(CHANGED_ON_ANOTHER_DEVICE); return; }
+    // the cost's: the first still open, whose work it is filed with (withTicketsAdvanced)
+    const about = moving.find((t) => !isTicketResolved(t)) ?? moving[0];
     setFailed(null);
     const result = await advanceTickets(
-      tickets.map((t) => t.id), to,
+      moving.map((t) => t.id), to,
       work(),
       amountIdr > 0
         ? {
             amountIdr, category,
-            label: `Ticket: ${faultTitle(ticket)}`,
+            label: `Ticket: ${faultTitle(about)}`,
             note: note.trim() || undefined,
-            entityId: ticket.entityId,
-            deviceLabel: ticket.deviceLabel,
+            entityId: about.entityId,
+            deviceLabel: about.deviceLabel,
             // where the work was done: its device's room now (devicePlace.recordRoomNow), as the ticket shows it
-            room: roomOf(ticket) || undefined,
+            room: roomOf(about) || undefined,
           }
         : undefined,
     );

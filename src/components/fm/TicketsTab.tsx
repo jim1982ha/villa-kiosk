@@ -39,7 +39,7 @@ import { openerIntent } from "./useOpenerName";
 import { useSuperadmin } from "@/auth/SuperadminGate";
 import type { DeviceOption } from "./DeviceSearchPicker";
 import { closedTold } from "@/fm/faultConfirm";
-import WorkButtons, { CardStage, WorkButton, useCardWork, type Stage } from "./WorkButtons";
+import WorkButtons, { CardStage, StageDrawn, WorkButton, useCardWork, type Stage } from "./WorkButtons";
 import type { WorkGo } from "@/fm/workPress";
 import FoldedList from "@/components/common/FoldedList";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
@@ -93,7 +93,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   /** Every card's buttons carried out: Done's form, Need help, Close's question, Reopen's form (WorkButtons). */
   const work = useCardWork(editor);
   // ⚠️ IN PAGES OF TEN, AS CLOSED (owner, 2026-12-06: "long lists are pages of ten"); a card is a device's tickets
-  const paged = usePaged(tickets, PAGE_CARDS, { form: editor.inRow((g) => [g.key, ...g.records.map((t) => t.id)]) });
+  const paged = usePaged(tickets, PAGE_CARDS, { form: editor.inRow((g) => g.records.map((t) => t.id)) });
   useEffect(() => { if (unlocked && editor.editing === unlocked.id) setUnlocked(null); }, [unlocked, editor.editing]);
   const { authorize } = useSuperadmin();
   /** ⚠️ A CARD'S PILL HELD CHANGES WHO OPENED IT, AS IN ITS FORM (owner, 2026-12-31: held on the card, it erased the ticket). */
@@ -164,7 +164,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
       </RecordGroup>
     );
     // its Close form under it (WorkButtons CardStage)
-    return <InView key={g.key} active={isShown(g.records)}>{drawn}<CardStage work={work} holds={(key) => key === g.key} /></InView>;
+    return <InView key={g.key} active={isShown(g.records)}>{drawn}<CardStage work={work} records={g.records.map((t) => t.id)} /></InView>;
   };
 
   return (
@@ -184,6 +184,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         return t && <FaultForm editing={t} tone={stripTone(cardFace(cardOf(t)).status)} unlocked={unlocked?.id === id ? unlocked.token : undefined}
           deviceOptions={deviceOptions} onDone={editor.close} />;
       })}
+      <StageDrawn work={work} />
 
       {/* the tab's count and this line are the tickets in progress; those being confirmed are listed after, uncounted */}
       {tickets.length === 0 && (
@@ -201,17 +202,17 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         <InView key={c.ticket.id} active={isShown([c.ticket])}>
           {record(c.ticket, <WorkButtons actions={[...closedActions(workRecord(c.ticket), closedTold(c.ticket).reopen), editRecord(c.ticket.id)]}
             cardKey={`confirming:${c.ticket.id}`} work={work} onOpen={open} />)}
-          <CardStage work={work} holds={(key) => key === `confirming:${c.ticket.id}`} />
+          <CardStage work={work} records={[c.ticket.id]} />
         </InView>
       ))}</div>}
 
-      <FoldedList title="Closed" rows={closed} empty="No Records Available" show={closedShow} form={editor.inRow((t: FmTicket) => [t.id, `closed:${t.id}`])}
+      <FoldedList title="Closed" rows={closed} empty="No Records Available" show={closedShow} form={editor.inRow((t: FmTicket) => [t.id])}
         tip="Closed tickets, most recent first. A reopened ticket reverts to a fault in Inbox › Open Issues; a ticket cleared automatically by VESTA reverts to a ticket in progress.">
         {(t) => (
           // reopened, it is a fault again, back in Open issues, or a ticket again (closedTold) (the VESTA Agent reads it, never guesses)
           <InView key={t.id} active={isShown([t])}>
             {record(t, <WorkButtons actions={[...closedActions(workRecord(t), closedTold(t).reopen), editRecord(t.id)]} cardKey={`closed:${t.id}`} work={work} onOpen={open} />)}
-            <CardStage work={work} holds={(key) => key === `closed:${t.id}`} />
+            <CardStage work={work} records={[t.id]} />
           </InView>
         )}
       </FoldedList>

@@ -13,7 +13,7 @@ import {
   createContext, useCallback, useContext, useEffect, useRef, useState,
   type ReactNode,
 } from "react";
-import { recordsByStage, type FmStamp } from "./fmEngine";
+import { isTicketResolved, recordsByStage, type FmStamp } from "./fmEngine";
 import { applyFmCommand, type FmCommand } from "./fmCommands";
 
 /** The real clock and id maker the record changes are stamped with (fmEngine). */
@@ -402,8 +402,13 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
     run({ type: "updateTicket", id, patch, ...(opener ? { opener: opener.who } : {}) }, opener?.elevation), [run]);
   // Several records, ONE write: a device's faults move or close together, or not at all.
   const advanceTickets = useCallback((ids: readonly string[], to: FmTicketStatus,
-    step: { who?: string; note?: string; photoIds: string[] }, cost?: Omit<FmCost, "id" | "at" | "photoIds">) =>
-    run({ type: "advanceTickets", ids, to, step, cost }), [run]);
+    step: { who?: string; note?: string; photoIds: string[] }, cost?: Omit<FmCost, "id" | "at" | "photoIds">) => {
+    // one closed on another device before this close: it takes no second one (fmEngine.withTicketAdvanced), and this
+    // screen says so, as when the two meet in the store (`landed`)
+    const closed = to === "resolved" && ref.current.tickets.some((t) => ids.includes(t.id) && isTicketResolved(t));
+    const saved = run({ type: "advanceTickets", ids, to, step, cost });
+    return closed ? saved.then((o) => { if (o.done && !o.queued) setSaveError(CHANGED_ON_ANOTHER_DEVICE); return o; }) : saved;
+  }, [run]);
   const closeTickets = useCallback((ids: readonly string[], lasting?: boolean) =>
     run({ type: "closeTickets", ids, ...(lasting ? { lasting } : {}) }), [run]);
   const helpTickets = useCallback((ids: readonly string[]) => run({ type: "helpTickets", ids }), [run]);
