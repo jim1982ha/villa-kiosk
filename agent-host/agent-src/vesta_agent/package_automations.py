@@ -45,6 +45,10 @@ UNITS = {"days": 86400, "hours": 3600, "minutes": 60, "seconds": 1}
 DESCRIPTION = {"n": "Description", "t": "text", "ml": True, "o": []}
 
 
+#: how long a deleted automation's name is tried again for, a person waiting at the window
+FORGET_SECONDS = 3
+
+
 def loaded_seconds() -> int:
     """How long a saved automation may take to be running again before the save is put back."""
     return limit("automations.loaded_seconds", 20, unit="seconds", group="read", lo=5, hi=120,
@@ -279,25 +283,30 @@ class PackageAutomations:
         said = self.ha.template("{% for s in states.automation %}{{ s.attributes.id }}|{{ s.last_changed.timestamp() }}\n{% endfor %}")
         return dict(ln.strip().rsplit("|", 1) for ln in str(said).split("\n") if "|" in ln)
 
-    def _forget(self, ids) -> None:
+    def named(self) -> dict[str, str]:
+        """{automation id: its name in the villa's system (automation.…)}, asked as `running` is."""
+        said = self.ha.template("{% for s in states.automation %}{{ s.attributes.id }}|{{ s.entity_id }}\n{% endfor %}")
+        return dict(ln.strip().rsplit("|", 1) for ln in str(said).split("\n") if "|" in ln)
+
+    def _forget(self, ids, names: dict[str, str] | None = None) -> None:
         """⚠️ A DELETED AUTOMATION STAYED LISTED, UNAVAILABLE (the owner's first delete, 2027-01-02): the villa's system keeps
-        the name of one taken out of a file. Only what it says it no longer has (`restored`) is removed; put back within
-        30 days, the automation finds its label and room again. Left there when this fails: the delete itself is done."""
+        the name of one taken out of a file. `ids`: those the villa is known not to run any more; put back within 30 days,
+        one finds its label and room again. Left there when this fails: the delete itself is done.
+        ⚠️ `names` IS READ BEFORE THE FILE IS WRITTEN: asked just after a delete which names are left over, the villa's
+        system refused, once and then for 20s (the owner's second and third deletes), and the person waited for it."""
         if not ids:
             return
-        until = self.clock.monotonic() + loaded_seconds()
+        until = self.clock.monotonic() + FORGET_SECONDS
+        left = list(ids)
         while True:
             try:
-                said = self.ha.template("{% for s in states.automation if s.attributes.restored and s.state == 'unavailable' %}"
-                                        "{{ s.attributes.id }}|{{ s.entity_id }}\n{% endfor %}")
-                left = dict(ln.strip().rsplit("|", 1) for ln in str(said).split("\n") if "|" in ln)
-                for i in ids:
-                    if i in left:
-                        self.ha.tool("ha_remove_entity", {"entity_id": left[i]})
+                names = self.named() if names is None else names
+                while left:
+                    if left[0] in names:
+                        self.ha.tool("ha_remove_entity", {"entity_id": names[left[0]]})
+                    left.pop(0)
                 return
             except Exception as e:  # noqa: BLE001 — the file is written: whatever fails here, the delete is done and told so
-                # ⚠️ ASKED AGAIN: the villa's system, restarting its automations, refused this one question a second after the
-                # delete, and the name stayed (the owner's second delete, 2027-01-02)
                 if not isinstance(e, HAError) or self.clock.monotonic() >= until:
                     log.warning("a deleted automation is still listed as unavailable: %s: %s", type(e).__name__, e)
                     return
@@ -559,6 +568,7 @@ class PackageAutomations:
                 return {"ok": False, "error": "Restoration not possible: package file no longer available or name already in use."}
             new_ones[str(a["id"])] = (a, back)
         ran, since = self.running(), self.started()
+        names = self.named() if gone else None
         new = {}
         for file, text in files.items():
             mine = {i: e for i, e in edits.items() if autos[i]["file"] == file}
@@ -634,7 +644,7 @@ class PackageAutomations:
             note(i, _name(a), what(i) if what else f"{_name(a)}: automation created", None, _own(a), change="created")
         for i in gone:
             note(i, _name(autos[i]), what(i) if what else f"{_name(autos[i])}: automation deleted", cut[i], None, change="deleted")
-        self._forget(gone)
+        self._forget(gone, names)
         # from what was read and written: a villa that stops answering now has saved all the same
         return {"ok": True, "saved": list(edits), "made": list(new_ones), "gone": gone, "kept": kept, "unlogged": unlogged,
                 "autos": self._rows(self.built({**files, **new}), {**ran, **dict.fromkeys(new_ones, "on")})}

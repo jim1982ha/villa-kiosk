@@ -311,6 +311,12 @@ th button.info, .field button.info { font-size: 1em; }
    Opaque (the card colour is translucent), the theme's fonts and buttons, phone-wide at most. */
 dialog.ask { border: 1px solid var(--hairline-strong); border-radius: var(--panel-radius); background: var(--bg-base);
   color: var(--text-primary); padding: 22px; width: min(440px, calc(100vw - 32px)); box-shadow: 0 12px 40px var(--shadow); }
+/* ⚠️ THE PAGE BEHIND AN OPEN WINDOW STANDS STILL (owner, 2027-01-02: "when I am scrolling up and down here, I see the
+   background screen is scrolling"), whatever window it is; it is where it was once the window closes. The scroll bar's
+   room is kept (a computer's), so nothing moves sideways as one opens */
+html { scrollbar-gutter: stable; }
+html:has(dialog[open]) { overflow: hidden; }
+dialog.ask { overscroll-behavior: contain; }
 dialog.ask::backdrop { background: rgba(0, 0, 0, 0.45); }
 dialog.ask.wide { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; }
 dialog.ask h2 { margin: 0 0 8px; overflow-wrap: anywhere; }

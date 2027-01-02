@@ -404,7 +404,10 @@ function stale(a) {
 // ---- saving: one look at every change, then one save
 function bar() {
   const n = count(); page.dirty = n > 0; if (!n) return setBar(null);
-  setBar({ label: counted("Review Changes", n), save: review,
+  // ⚠️ ONE NEW AUTOMATION AND NOTHING ELSE IS SAVED FROM HERE (owner, 2027-01-02: "I rather expected to see a save button"):
+  // its settings are on the page already; a field still missing opens the review, which names it
+  const made = fresh(), only = n === 1 && made.length === 1;
+  setBar({ label: only ? "Save Automation" : counted("Review Changes", n), save: () => { if (!only || gapsOf(made[0]).length) return review(); const body = h("div"); save(popup("Save in Progress", body), body, []); },
     discard: async () => { if (await ask({ title: "Discard All Changes?", text: [...fresh().map((a) => `${a.n}: new automation`), ...Object.keys(edits).map((id) => `${by[id].n}: ${plural(Object.keys(edits[id]).length, "change", "changes")}`)], ok: "Discard", danger: true })) { edits = {}; page.dirty = false; take({ autos: autos.filter((a) => !a.fresh), drop: true }); draw(); } } });
 }
 const named = (a, k) => (k === "description" ? "Description" : bps[a.path][k]?.n || k);
