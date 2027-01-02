@@ -249,7 +249,7 @@ def watch_terms(inc, t: dict | None) -> dict | None:
 
 
 def relabel(who) -> Said:
-    """"Done (JM)" — a press as check_quiet kept it — with the button's label in each language; a close in the
+    """"Done by JM" ("Done (JM)" before 2027-01-02) — a press as check_quiet kept it — with the button's label in each language; a close in the
     Cockpit as kiosk_words kept it, in every language it knows (architecture review O: it read English everywhere)."""
     if isinstance(who, dict):
         w = kiosk_words.read(who)
@@ -258,6 +258,9 @@ def relabel(who) -> Said:
         if str(who).startswith(f"{b['label']} ("):
             rest = str(who)[len(b["label"]):]
             return Said(who, {lang: f"{lab}{rest}" for lang, lab in (b.get("labels") or {}).items()})
+        name = str(who).removeprefix(f"{b['label']}{mf.BY.format(who='')}")
+        if name != str(who):
+            return Said(who, {lang: SW.by(lab, name, lang) for lang, lab in (b.get("labels") or {}).items()})
     return Said(who)
 
 
@@ -599,7 +602,7 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
     # every door asks): no longer a villa helper no screen showed. Only a NEW alert is held: one already open carries on
     # as before (its promise)
     h = W.hear(store, ev, now, opens=lambda: takes_up(sev), blinks=lambda inc: blinks(inc, ev, now, sev, route),
-               sev=sev, news=not route.get("blinks", True))
+               sev=sev)
     if h.verdict == W.LASTING:
         return still_lasting(store, h.incident, ev, now, out, params)
     if h.verdict == W.HELD_OFF:
@@ -1137,7 +1140,7 @@ def visit_close(store: Store, inc: dict, v: dict, now: datetime, params: VillaPa
     ⚠️ A VISIT ENDS WHEN THE VILLA ENDED IT (owner's drill, 2026-11-07, #138: "Cleared at 07:17" for the villa's close
     at 07:16, told when VESTA came back): its close moment the record's, its words saying it. ⚠️ AN ANSWER IS ITS CLOSE
     (owner's drill, 2026-11-07, #140: Done pressed on the villa's card at 08:53 while VESTA was away, the visit left
-    open "monitoring until 08:54"): "Done at 08:53 (Jm)."."""
+    open "monitoring until 08:54"): "Done at 08:53 by Jm."."""
     end = VS.ending(v)
     ans = end.answered
     timed = lambda said: said                    # noqa: E731 — "{time}": the engine's moment, when it says it
@@ -1155,7 +1158,7 @@ def visit_close(store: Store, inc: dict, v: dict, now: datetime, params: VillaPa
                       note=f"{said}.", terms=watch_terms(inc, terms(params)))
         out["actions"].append(R.withdraw_siren(inc["id"]))
     elif end.why == VS.ANSWERED and ans.get("option") in BUTTONS:
-        # the person's answer the villa applied, said as every press is ("Done on {time} (Jm)."), its siren withdrawn
+        # the person's answer the villa applied, said as every press is ("Done on {time} by Jm."), its siren withdrawn
         who = str(ans.get("by") or end.who or "") or str(role_said("fm"))
         said = answer_said(ans, "{time}", who, end=True)
         over = _close(store, inc, now, out, timed(said), note=str(timed(said)), terms=watch_terms(inc, terms(params)))
@@ -2167,7 +2170,7 @@ def visit_intake(store: Store, ev: dict, now: datetime, params: VillaParams | No
     ans = v.get("answered") if away and isinstance(v.get("answered"), dict) else None
     if ans and ans.get("option") in BUTTONS and (v.get("closed") or {}).get("why") != "answered":
         # (an answer that closed the visit is said by its close: visit_close)
-        # the answer the villa applied, a line of the story ("Not a problem on … (Wayan)"), never answered again
+        # the answer the villa applied, a line of the story ("Not a problem on … by Wayan"), never answered again
         t = moment(ans.get("at")) or now
         lines.append(("answered", answer_said(ans, moment_label(t, zone), str(ans.get("by") or "") or str(role_said("fm"))),
                       t.isoformat(), t.isoformat()))
@@ -2293,7 +2296,7 @@ def _reply(store: Store, iid: int, option: str, sender_role: str, now: datetime,
     button = BUTTONS.get(option) or {"label": option, "mark": None}
     label = button["label"]
     who = name or role_said(sender_role)
-    # "Done on {time} (JM)" — without its full stop, as the sentences below go on — in every language the button has a
+    # "Done on {time} by JM" — without its full stop, as the sentences below go on — in every language the button has a
     # label in (skill.yaml `labels`): a language it has none for reads the whole line in English, never half
     labels = button.get("labels") or {}
     who_in = (lambda lang: SW.who({sender_role}, lang) or who) if not name and sender_role in ROLE_SHORT else who
@@ -2310,19 +2313,19 @@ def _reply(store: Store, iid: int, option: str, sender_role: str, now: datetime,
     kind = CK.of_button(option)
     if kind is not None:
         # the one close of an alert by a person (Problems.person_done), its promise its kind's (close_kind): "Done on
-        # Telegram (JM)", read again after the desk's wait; "Not a problem in the VESTA UI (JM)", held while it lasts
+        # Telegram by JM", read again after the desk's wait; "Not a problem in VESTA by JM", held while it lasts
         out["actions"] += Problems(store).person_done(iid, place, kind=kind, who=who, at=now.isoformat(),
-                                                      person=f"{label} ({who})", terms=watch_terms(inc, terms(params)))
+                                                      person=mf.by(label, who), terms=watch_terms(inc, terms(params)))
     if kind is not None and kind.read_again:
         # ⚠️ A PROMISE THE CODE KEEPS (architecture review 23): "will check it stays quiet" was written since 0.9.0 and
         # nothing ever checked — a Done on a door still unlocked closed it for good. The tick reads it again (seen_again)
         # read again whatever the rule: still bad, it reopens; not knowable, the people asked are told (still_there)
         checks = judged(inc)
         # how long VESTA watches it is the desk's own setting (clear_minutes), said as every duration (owner, 2026-10-19:
-        # "✅ Done on 19/10/2026 02:10 (JM), VESTA will monitor it for …")
+        # "✅ Done on 19/10/2026 02:10 by JM, VESTA will monitor it for …")
         monitoring = say("will_monitor", pressed=act, watch=lasting_in(_params(params).behaviour("clear_minutes") * 60))
         # closed at once when it cannot be read again: its watch is said here, as at every close (review J, 0.12.341:
-        # "✅ Done on … (JM)." and nothing more, yet it reopened under the same number within reopen_hours)
+        # "✅ Done on … by JM." and nothing more, yet it reopened under the same number within reopen_hours)
         pressed = closed_said(store.incident(iid), pressed)        # and on the alert in every other chat (settle below)
         out["send"].append(here(monitoring.only(act.langs) if checks else pressed, "closed"))
     elif kind is not None:

@@ -47,9 +47,9 @@ def test_a_line_is_drawn_from_its_moment_never_read_back_from_its_text():
     x = status_story.Line("reminder@x", datetime(2026, 11, 8, 9, 20, tzinfo=timezone.utc), f"Reminder sent {status_story.SLOT} (to: FM)")
     assert status_story.shown(x, date(2026, 11, 7), "UTC") == "Reminder sent 08/11 09:20 (to: FM)"
     assert status_story.shown(x, date(2026, 11, 8), "UTC") == "Reminder sent 09:20 (to: FM)"
-    pressed = status_story.Line("p", x.at, f"🆘 Need help on Telegram on {status_story.SLOT} (Luc)")
-    assert status_story.shown(pressed, date(2026, 11, 8), "UTC") == "🆘 Need help on Telegram at 09:20 (Luc)"
-    assert status_story.bare(pressed.words) == "🆘 Need help on Telegram (Luc)"
+    pressed = status_story.Line("p", x.at, f"🆘 Need help on Telegram on {status_story.SLOT} by Luc")
+    assert status_story.shown(pressed, date(2026, 11, 8), "UTC") == "🆘 Need help on Telegram at 09:20 by Luc"
+    assert status_story.bare(pressed.words) == "🆘 Need help on Telegram by Luc"
     assert status_story.bare(f"Back at {status_story.SLOT}, 2nd time in 7 days (to: FM)") == "Back, 2nd time in 7 days (to: FM)"
 
 

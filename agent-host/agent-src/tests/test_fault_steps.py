@@ -231,13 +231,13 @@ def test_a_night_fault_a_person_reopens_is_told_by_its_skill_once_under_the_cock
     assert st.task(tid)["status"] == "open" and st.task(tid)["reopened_at"] == "2099-01-01T07:05:00.000Z"  # the Kiosk's
     (m,) = _told(st)
     assert m["to"] == "fm" and m["title"] == "Fault reopened in the Cockpit" and "Kiosk" not in m["title"]
-    assert m["text"] == "Reopened in the Cockpit on 01/01/2099 07:05 (Owner): Pump weak. Please look again."
+    assert m["text"] == "Reopened in the Cockpit on 01/01/2099 07:05 by Owner: Pump weak. Please look again."
     assert _told(st) == []                                                            # once
     run(v.tickets.repair())
     assert _told(st) == []                                                            # a later repair: still once
     run(v.outcome.carry_out({"send": [m]}, "preventive-maintenance"))
     (sent,) = [t for c, t, _ in v.tg.sent if c == FM]
-    assert sent.startswith("Fault reopened in the Cockpit, FM\n") and "Please look again." in sent
+    assert sent.startswith("Fault reopened in the Cockpit\n") and "Please look again." in sent
 
 
 def test_a_reopening_of_a_fault_told_on_a_message_updates_that_message_and_sends_nothing_new(tmp_path):
@@ -260,8 +260,8 @@ def test_a_reopening_of_a_fault_told_on_a_message_updates_that_message_and_sends
     assert recheck.reopened_untold(st, "UTC", words, edits) == [] and st.untold_reopenings() == []   # nothing new, told
     (e,) = edits
     assert e["key"] == m["key"] and e["text"].endswith("Status:\nCleared on 01/01/2099 06:00: watched until 02:00.\n"
-                                                       "Reopened in the Cockpit on 01/01/2099 07:05 (Owner)")
-    text = titled(m["title"], "FM", e["text"])
+                                                       "Reopened in the Cockpit on 01/01/2099 07:05 by Owner")
+    text = titled(m["title"], e["text"])
     u = text.encode("utf-16-le")
     struck = [u[2 * x["offset"]:2 * (x["offset"] + x["length"])].decode("utf-16-le") for x in telegram_entities(text)
               if x["type"] == "strikethrough"]

@@ -1173,7 +1173,7 @@ def told_cleared(store, closed_ids, at: datetime, zone: str, settings: dict,
 def told_closes(store, zone: str, settings: dict) -> list[dict]:
     """The P2 messages to rewrite because a person closed one of their faults since — Done or "Not a problem" in the
     Cockpit, Done on the alert standing for it — each a line of its Status as the alert card says it ("Done in the
-    Cockpit on 04/11/2026 23:45 (JM)."). Told once: the message's story is the record (a "done" step of that close's
+    Cockpit on 04/11/2026 23:45 by JM."). Told once: the message's story is the record (a "done" step of that close's
     moment). A close from before the message was sent, or of an item settled since, is not news.
 
     ⚠️ A CLOSE THE MESSAGE NEVER SAID (architecture review 23, card 7): the message kept "New: - Pump weak" after JM's

@@ -105,7 +105,7 @@ def test_pressing_runs_what_typing_it_would_run_once(tmp_path, monkeypatch):
     assert f'"""{ASKED}"""' in pressed[0]["prompt"]                       # the person's question, word for word
     # the message says so, this button gone
     (_, mid, edited), = [e for e in v.tg.edits if e[1] == message[0]]
-    assert edited.startswith(SUGGESTS[:20]) and f"Investigating: “{ASKED}” (JM)" in edited
+    assert edited.startswith(SUGGESTS[:20]) and f"Investigating: “{ASKED}” by JM" in edited
     assert ("cb0", f"Investigating: “{ASKED}”") in v.tg.toasts
     # a second press — a double tap, or someone else — starts nothing more
     _press(v, JM, button, message)

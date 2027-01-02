@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import os
 
-from .message_format import (ALERT_DESK, AND, ON_PLACE, ON_TELEGRAM, OVER_WORD,
+from .message_format import (ALERT_DESK, AND, AND_WORD, ON_PLACE, ON_TELEGRAM, OVER_WORD, RECIPIENTS,
                              PRESSED_ON_TELEGRAM, ROLE_SHORT, ROLE_WORDS, ROLES, STAGE_ICONS, STAGE_WORDS, TAKEN_IN,
                              audience)
 from .message_layout import STATUS_BREAK, title_with
@@ -61,7 +61,10 @@ VALUES_SENSOR = "sensor.vesta_agent_values"
 VALUES_EVENT = "vesta_agent_values"
 #: The layout's values, as vesta_message.jinja names them (vm_<key>)
 LAYOUT_KEYS = ("role_of", "role_words", "and", "priority_to", "icons", "words", "time_format", "status_break",
-               "over_title")
+               "and_word", "recipients", "closed_title")
+#: Told too, for a villa whose vesta_message.jinja is the one before 2027-01-02: what it ends the title of a message that
+#: is over with (the file's own form, "🔔 Visitor, Owner & FM (closed)"; the new file reads `closed_title`)
+OVER_TITLE_BEFORE = " (closed)"
 
 
 #: How a villa template tells a told value has the shape of its shipped one
@@ -80,7 +83,8 @@ def villa_values(rules: dict, said: dict, buttons: list) -> dict:
     names = {w.lower(): r for words in (ROLE_WORDS, ROLE_SHORT) for r, w in words.items()}
     layout = {"role_of": names, "role_words": [[r, w] for r, w in ROLE_SHORT.items()], "and": AND,
               "priority_to": priority_to(rules), "icons": STAGE_ICONS, "words": STAGE_WORDS,
-              "time_format": MOMENT_FORMAT, "status_break": STATUS_BREAK, "over_title": title_with("", OVER_WORD)}
+              "time_format": MOMENT_FORMAT, "status_break": STATUS_BREAK, "and_word": AND_WORD,
+              "recipients": RECIPIENTS, "closed_title": title_with("", OVER_WORD), "over_title": OVER_TITLE_BEFORE}
     return {"chats": {p: [r for r in alert_routes.reaches(rules, p) if r in villa_recipients.HELPERS]
                       for p in alert_routes.PRIORITIES},
             "follow": alert_routes.follow(rules), "layout": layout, "visit": visit_words(said, buttons)}
@@ -261,7 +265,7 @@ def visit_words(said: dict, buttons: list) -> dict:
     """What the villa's presence automation writes a visit with while VESTA is away, from the alert desk's words
     (`said`, its words.yaml) and `buttons` (its skill.yaml): `words` (the English of VISIT_WORDS), `buttons` (the
     desk's [option, label], in its order), `pressed` (each press as a line says it, pressed on Telegram), `closes`
-    (the options that close an alert) and `moment` (timeutil.TIME_FORMAT, "Done on Telegram at 08:53 (Jm)": a press is
+    (the options that close an alert) and `moment` (timeutil.TIME_FORMAT, "Done on Telegram at 08:53 by Jm": a press is
     said on the alert's own day, its time alone, as VESTA says it — owner, 2026-11-07, #140)."""
     from .timeutil import TIME_FORMAT
     buttons = [b for b in buttons or [] if isinstance(b, dict) and b.get("option")]

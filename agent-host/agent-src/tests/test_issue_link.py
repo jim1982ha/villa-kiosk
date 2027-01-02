@@ -9,7 +9,7 @@ from vesta_agent.kiosk import Kiosk, KioskError
 from vesta_agent.telegram import Telegram
 from vesta_shared.messaging import tg_len
 
-ALERT = "#288-P1, Owner & FM (existing)\n🚨 House & Pool Relay unavailable\n⚙️ Reminder sent 22:38 (to: Owner & FM)"
+ALERT = "#288-P1, Existing\n🚨 House & Pool Relay unavailable\n⚙️ Reminder sent 22:38 (to: Owner & FM)"
 
 
 def _telegram(origin=lambda: None):
@@ -31,7 +31,7 @@ def _links(data: dict) -> list[dict]:
 def test_an_alerts_number_is_one_link_to_its_card_when_the_address_is_known():
     tg, calls = _telegram(lambda: "https://vesta.example.com/")
     asyncio.run(tg.send(-100, ALERT))
-    asyncio.run(tg.edit(-100, 7, ALERT.replace("(existing)", "(closed)")))
+    asyncio.run(tg.edit(-100, 7, ALERT.replace(", Existing", ", Closed")))
     for _, data in calls:
         (link,) = _links(data)
         assert link["url"] == "https://vesta.example.com/?issue=288"

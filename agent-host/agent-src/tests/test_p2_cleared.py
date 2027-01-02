@@ -205,7 +205,7 @@ def test_a_message_of_two_pages_gets_the_reply(tmp_path):
     edits = nightly.told_cleared(store, [41], AT, "Asia/Makassar", BACKUP)
     real = posting.pages
     # the rewrite is two pages (it carries the items); the backup stays one
-    posting.pages = lambda title, to, text, limit: ["page 1", "page 2"] if "New:" in text else real(title, to, text, limit)
+    posting.pages = lambda title, text, limit, last="": ["page 1", "page 2"] if "New:" in text else real(title, text, limit, last)
     try:
         asyncio.run(out.carry_out({"edits": edits}, "preventive-maintenance"))
     finally:
@@ -270,7 +270,7 @@ def test_the_night_ends_each_watch_closed_or_back_on_the_same_message(tmp_path):
                          "Relay a offline · Closed on 21/10/2026 02:00: it did not come back.\n"
                          "Relay b offline · Back at 21/10/2026 02:00 (to: FM)") and e["title"] == m["title"]
     # the story: each item's earlier line struck, where it stands now plain (message_layout.status_superseded)
-    assert _struck(titled(m["title"], "FM", e["text"])) == ["Relay a offline · Cleared on 20/10/2026 12:30: watched until 02:00.",
+    assert _struck(titled(m["title"], e["text"])) == ["Relay a offline · Cleared on 20/10/2026 12:30: watched until 02:00.",
                                                             "Relay b offline · Cleared on 20/10/2026 12:30: watched until 02:00."]
     assert "fallback" not in e                                   # nothing new to act on: no reply
     assert nightly.told_watch_over(store, night, "Asia/Makassar", words) == []         # each watch ends once
@@ -298,7 +298,7 @@ def test_a_problem_told_again_ends_its_watch_on_the_first_message_and_each_messa
     assert e["key"] == first["key"] and e["title"] == first["title"]                       # no longer all back to normal
     assert e["text"] == ("New:\n- Pool relay offline\nStatus:\nCleared on 20/10/2026 12:30: watched until 02:00.\n"
                          "Back at 21/10/2026 02:00 (to: FM)")
-    assert _struck(titled(first["title"], "FM", e["text"])) == ["Cleared on 20/10/2026 12:30: watched until 02:00."]
+    assert _struck(titled(first["title"], e["text"])) == ["Cleared on 20/10/2026 12:30: watched until 02:00."]
     # still there the two nights after: nothing more to say, on either message
     assert nightly.told_watch_over(store, night(21), zone, words) == []
     assert nightly.told_watch_over(store, night(22), zone, words) == []
@@ -370,7 +370,7 @@ def test_a_message_of_one_item_says_its_story_bare_each_line_but_the_last_struck
     (e,), _ = nightly.told_again(store, [{"id": 7, "source": "finding:42", "done_at": "2026-10-20T05:00:00+00:00"}], "still",
                                  "Asia/Makassar", words)
     assert e["text"] == "New:\n- Gate lock battery at 10 %\nStatus:\nCleared on 20/10/2026 12:30: watched until 02:00.\nStill-there alert sent 20/10/2026 13:00 (to: FM)"
-    assert _struck(titled(m["title"], "FM", e["text"])) == ["Cleared on 20/10/2026 12:30: watched until 02:00."]
+    assert _struck(titled(m["title"], e["text"])) == ["Cleared on 20/10/2026 12:30: watched until 02:00."]
 
 
 def test_still_there_and_reopened_are_marked_on_the_message_that_told_them(tmp_path):
@@ -384,7 +384,7 @@ def test_still_there_and_reopened_are_marked_on_the_message_that_told_them(tmp_p
                                           "Relay a offline · Cleared on 20/10/2026 12:30: watched until 02:00.\n"
                                           "Relay a offline · Still-there alert sent 20/10/2026 13:00 (to: FM)")
     (r,), said = nightly.told_again(store, tasks[1:], "reopened", "Asia/Makassar", words)
-    assert said == {101} and r["text"].endswith("Relay b offline · Reopened in the Cockpit on 20/10/2026 13:10 (Owner)")
+    assert said == {101} and r["text"].endswith("Relay b offline · Reopened in the Cockpit on 20/10/2026 13:10 by Owner")
     assert nightly.told_again(store, [{"source": "incident:7", "id": 9}], "still", "Asia/Makassar", words) == ([], set())   # an alert's: the desk's
     assert nightly.told_again(store, tasks, "unknown", "Asia/Makassar", {}) == ([], set())                   # no such step
 
@@ -432,10 +432,10 @@ def test_each_chat_reads_the_night_checks_story_in_its_own_language_as_the_alert
                                            "reopened_by": "Owner"}], "reopened", "Asia/Makassar", WORDS)
     asyncio.run(out.carry_out({"edits": edits}, "preventive-maintenance"))
     by_chat = {c: text for c, _mid, text in tele.edited}
-    assert "Reopened in the Cockpit on 20/10/2026 13:00 (Owner)" in by_chat[-3]
-    assert "Statut:" in by_chat[-2] and "Rouvert dans le Cockpit le 20/10/2026 13:00 (Owner)" in by_chat[-2]
+    assert "Reopened in the Cockpit on 20/10/2026 13:00 by Owner" in by_chat[-3]
+    assert "Statut:" in by_chat[-2] and "Rouvert dans le Cockpit le 20/10/2026 13:00 par Owner" in by_chat[-2]
     # the tablet's copy as written, whichever chat was rewritten last
-    assert "Reopened in the Cockpit on 20/10/2026 13:00 (Owner)" in str(tablet[-1])
+    assert "Reopened in the Cockpit on 20/10/2026 13:00 by Owner" in str(tablet[-1])
     assert not any("Rouvert" in str(r) for r in tablet), tablet
 
 

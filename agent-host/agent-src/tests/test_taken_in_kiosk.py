@@ -60,7 +60,7 @@ def test_open_ticket_in_the_kiosk_stops_the_chase_and_says_so_once(tmp_path):
     run(t.repair())
     assert st.incident(iid)["state"] == Incident.TAKEN and not st.incident(iid)["closed_at"]
     # an older Kiosk's step, its former words: said in the profile's words now (architecture review round 8)
-    assert said == [(iid, "Ticket opened in the Cockpit on 15/10/2026 00:40 (Facility Manager).")]
+    assert said == [(iid, "Ticket opened in the Cockpit on 15/10/2026 00:40 by Facility Manager.")]
     out = desk.tick(st, asked + timedelta(minutes=60))                                # past the reminder AND the escalation
     assert not [m for m in out["send"] if m.get("stage") in ("reminder", "escalated")], out["send"]
 
@@ -141,7 +141,7 @@ def test_the_closed_message_tells_every_step_the_villa_saw_on_15_october(tmp_pat
         assert bottom(text) == lines[-1] and "Status:" not in text, text
         assert [l.split(" ")[1] for l in lines[:-1]] == steps, (chat, lines)
         assert "- Ticket opened in the Cockpit by Wayan on 15/10 at 01:09" in lines and "Cleared at " in lines[-1]
-        assert text.split("\n")[0].endswith("(closed)")
+        assert text.split("\n")[0].endswith(", Closed")
 
 
 def test_an_alert_taken_on_in_the_kiosk_keeps_done_and_need_help(tmp_path):

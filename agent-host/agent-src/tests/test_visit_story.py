@@ -19,7 +19,7 @@ import pytest
 
 from ha_fake import FakeHA, tool
 from vesta_agent import background
-from helpers import bottom, make_agent, restarted, siren_question, story, together
+from helpers import bottom, recipients, make_agent, restarted, siren_question, story, together
 from kiosk_fake import FakeKiosk
 from vesta_agent import sheet, status_story
 from vesta_agent.roster import Roster
@@ -243,7 +243,7 @@ def test_the_evening_of_06_11_is_one_alert_one_message_per_chat_one_story(tmp_pa
         assert not [ln for ln in st if "Still-there" in ln or "Cleared" in ln], st
         assert sum(ln.startswith("- Seen at") for ln in st) == 2, st
         text = copy(v, chat, 4)["text"]
-        assert text.startswith("#4-P1, Owner & FM (new)\n") and "Someone opened the " in text
+        assert text.startswith("#4-P1, New\n") and "Someone opened the " in text
         # the card sent again with the sheet as its picture, the villa's card gone; the card's state the short one
         assert not [ln for ln in st if "Stronger signal sent" in ln], st
         assert re.fullmatch(r"⚠️ New alert, monitoring until \d\d:\d\d", st[-1]), st     # owner, 2026-11-07
@@ -551,7 +551,7 @@ def test_an_owner_chat_without_the_card_gets_the_card_with_the_question_never_a_
     assert not [t for _c, t, _k in v.tg.sent if t.startswith("Approval")], "no message of its own"
     mine = copy(v, OWNER2)
     assert mine and siren_row(mine.get("kb")) == [("🔕", f"a:{ap['id']}:n"), ("🚨", f"a:{ap['id']}:y")]
-    assert mine["text"].startswith("#1-P1, Owner & FM (new)\n") and "Someone opened the " in mine["text"]
+    assert mine["text"].startswith("#1-P1, New\n") and "Someone opened the " in mine["text"]
     assert any(siren_row(k) for c, _t, k in v.tg.sent if c == OWNER2) and (OWNER2, mine["mid"]) not in v.tg.silent
     assert siren_row(copy(v, FM).get("kb")) == [] and siren_row(copy(v, OWNER).get("kb"))
     assert not [b for b in kiosk.messages["incident:1"].get("buttons") or [] if b["kind"] == "a"]
@@ -747,7 +747,7 @@ def test_a_door_forced_after_motion_rings_and_arms_the_siren_never_folded_quietl
     play(v, send(vi.event()))
     rang = [(c, t) for c, t, k in v.tg.sent[sent_before:] if not siren_question(t, k)]
     assert sorted(c for c, _t in rang) == [OWNER, FM], "the door is stronger than motion: sent again, it rings"
-    assert all(t.startswith("#1-P1, Owner & FM (new)\n") and "Someone opened the " in t for _c, t in rang)
+    assert all(t.startswith("#1-P1, New\n") and "Someone opened the " in t for _c, t in rang)
     assert all("- Garden Door opened, 02:10: alert sent again (to: Owner & FM)" in lines(v, c, 1) for c in (OWNER, FM))
     assert v.state.approvals_in("pending"), "two sources in the siren's window, the villa empty: the owner is asked"
     # another motion after it is no stronger: an edit, no sound
@@ -1185,8 +1185,8 @@ def test_each_unlock_of_a_lock_is_its_own_line_with_its_own_relock(tmp_path, kio
 
 
 def test_a_visits_photo_caption_is_in_the_one_layout(tmp_path, kiosk, media):
-    # owner, 2026-12-07 and 08: every Telegram message, a visit's photo with its caption too — its title says whom it is
-    # to, no "To:" or "Status:" line, its one latest line last; within a caption's room
+    # owner, 2026-12-07 and 08: every Telegram message, a visit's photo with its caption too — its last line says
+    # whom it is to (2027-01-02), no "To:" or "Status:" line, its one latest line last; within a caption's room
     from vesta_shared.message_layout import telegram_entities
     from vesta_shared.messaging import telegram_caption_chars, tg_len
     v = villa(tmp_path, kiosk)
@@ -1195,9 +1195,9 @@ def test_a_visits_photo_caption_is_in_the_one_layout(tmp_path, kiosk, media):
         # the card's picture (the visit's sheet) replaced in place, its caption with it: the latest one
         (caption, *_) = [t for c, m, _j, t, _k in reversed(v.tg.media_edits) if (c, m) == (chat, copy(v, chat, 1)["mid"])]
         first, *_middle, last = caption.split("\n")
-        assert first == "#1-P1, Owner & FM (new)", caption
+        assert first == "#1-P1, New", caption
         assert "To:" not in caption and "Status:" not in caption and tg_len(caption) <= telegram_caption_chars()
-        assert last == bottom(caption) == story(v, chat, 1)[-1]
+        assert recipients(caption) == "Owner & FM" and bottom(caption) == story(v, chat, 1)[-1]
         kinds = [(e["type"], e["offset"]) for e in telegram_entities(caption)]
         assert kinds[0] == ("bold", 0) and ("italic", tg_len(caption) - tg_len(last)) in kinds, kinds
 

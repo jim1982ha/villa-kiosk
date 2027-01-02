@@ -87,7 +87,7 @@ def test_open_ticket_takes_the_alert_on_as_the_kiosks_own_does(agent):
     for chat in (FM_CHAT, GROUP):
         texts = [t for c, _m, t in agent.tg.edits if c == chat]
         # where it was pressed (architecture review 28: it was told "Ticket opened in the Cockpit")
-        assert texts and "Ticket opened on Telegram" in status(texts[-1]) and "(Wayan)" in status(texts[-1]), texts[-1:]
+        assert texts and "Ticket opened on Telegram" in status(texts[-1]) and "by Wayan" in status(texts[-1]), texts[-1:]
         assert "Cockpit" not in status(texts[-1]), texts[-1]
         # said once, by the take-on: no line of the press beside it, now or under a later step
         assert "Open Ticket" not in bottom(texts[-1]) and "Status:" not in texts[-1], texts[-1]

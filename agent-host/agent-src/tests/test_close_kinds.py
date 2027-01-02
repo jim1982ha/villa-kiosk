@@ -28,7 +28,7 @@ RULE = "automation.critical_condition_example_door"
 
 
 def event(phase="opened", started=1790000000):
-    return {"blueprint": "critical_condition", "rule_id": RULE, "incident_id": f"{RULE}-{started}", "phase": phase,
+    return {"blueprint": "critical_condition", "rule_id": RULE, "incident_id": f"{RULE}-{started}", "phase": phase, "all_clear": True,
             "severity": "critical", "label": "Example door left unlocked", "entities": ["lock.example_door"],
             "summary": "Example door left unlocked", "timestamp": T0.isoformat()}
 
@@ -102,9 +102,9 @@ def test_an_alerts_life_from_open_to_over(store):
     assert W.stage(store.incident(iid), T0) == W.CLEARING and W.closes_at(store.incident(iid))
     W.holds(store, store.incident(iid))
     assert W.stage(store.incident(iid), T0) == W.OPEN_NOW and W.closes_at(store.incident(iid)) is None
-    W.close(store, iid, Incident.DONE, T0.isoformat(), by=DONE, person="Done (JM)")
+    W.close(store, iid, Incident.DONE, T0.isoformat(), by=DONE, person="Done by JM")
     assert W.stage(store.incident(iid), T0) == W.AWAITING_READ and W.watch_decided(store.incident(iid))
-    assert W.read_again(store, store.incident(iid)) == "Done (JM)"
+    assert W.read_again(store, store.incident(iid)) == "Done by JM"
     watched = store.incident(iid)
     assert W.stage(watched, T0 + timedelta(minutes=30)) == W.WATCHED
     W.told_over(store, watched)

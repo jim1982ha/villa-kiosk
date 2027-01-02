@@ -1,22 +1,16 @@
 """A message the agent sends on its own — an alert, its reminder or escalation, a night check's finding, a report —
 and the one heading every such message carries (owner, 2026-10-11, the order and shape the owner drew):
 
-    #9-P1 (existing)                          ← in bold (vesta_shared.message_format: the one shape and style)
-    To: Owner & FM
+    #9-P1, Existing                           ← in bold (vesta_shared.message_layout: the one shape and style)
     <the alert>                               ← as a quote
-    (empty line)
-    Status:
-    - Alert sent 09/10/2026 13:12 to Owner & FM                   ← a quote, in italics
-    - Closing note sent 09/10/2026 13:20 to Owner & FM
-    - Back at 09/10/2026 15:02 (2nd time in 7 days), alert sent to Owner & FM   ← a new run of the same alert
-    ⚙️ Reminder sent 09/10/2026 15:17 to FM — No answer after 15 min    ← this step: what, when, to whom, why
+    ⚙️ Still-there alert sent 15:17 (Owner and FM)   ← this step, a quote in italics: what, when, why, and whom it is shared
+                                                       with when that is another role than the chat's (owner, 2027-01-02)
 
 A message about no incident is headed the same way, by its title (owner, 2026-10-12: one layout):
 
     Approval request
-    To: Owner
 
-"To" names the ROLES a message is for (message_format.audience: "Owner", "Facility Manager", "Owner & Facility
+The heading keeps its "To" (said on the last line when shared: layout.shared), which names the ROLES a message is for (message_format.audience: "Owner", "Facility Manager", "Owner & Facility
 Manager") — never a person's name (owner, 2026-10-13: "To: Fabien, JM" became "To: Facility Manager"). ⚠️ A CHAT'S
 COPY NAMES WHOM THAT COPY WENT TO (owner, 2026-11-12, #167-P2: the facility manager's still-there read "To: Owner & FM"
 because the owner had been told by the escalation the day before): the roles of the step it was sent for, a role the
@@ -102,7 +96,7 @@ def close_said(history: list[dict], line: dict | None = None) -> list[dict] | No
     """An alert's close is ONE line of its story, whoever says it and however many times: `history` with close line
     `line` as that line, or None when the close standing there says as much already. A close is said up to three
     times, each saying more than the one before — a closing message sent ("Closing note sent 00:29 (to: FM)", no
-    words of its own), the close in its own words ("Done on Telegram (Wayan)"), the close once its watch is over
+    words of its own), the close in its own words ("Done on Telegram by Wayan"), the close once its watch is over
     ("Cleared on … Watch 1h") — and the one that says most takes the line, where the close stands (`standing`: its
     problem repeated while it lasts stays under it). No close standing (the alert is open, or came back since): a
     new line. `line` None: only asked whether a close stands (None: it does).
@@ -288,6 +282,14 @@ class Notices:
             roles = {pol.roster.person(chat).role}
         return roles & set(ROLE_WORDS)
 
+    def own_roles(self, chat: int) -> set[str]:
+        """The roles chat `chat` itself is for, whatever a message is to: a copy shared with another names them on its last
+        line (message_format.shared_with)."""
+        try:
+            return self.roles_for(int(chat))
+        except Exception:  # noqa: BLE001 — a list that cannot be read: the recipients are said, never not at all
+            return set()
+
     def _reach(self, incident: int) -> list[str] | None:
         """Whom incident `incident`'s priority reaches, as the desk carried it; None when it did not say."""
         try:
@@ -324,7 +326,9 @@ class Notices:
         read "To: Owner & FM"."""
         going: dict[int, set[str]] = {}
         told: dict[tuple[int, str | None], set[str]] = {}
+        # one message handed to each role apart ({"to": "owner"}, {"to": "fm"}, the same words) is one message, shared
         sent_to: dict[int, set[str]] = {}
+        same: dict[tuple, set[str]] = {}
         for chat, item, roles in pairs:
             to = self.roles_for(chat, roles)
             iid = incident_of(item)
@@ -335,7 +339,8 @@ class Notices:
                 going.setdefault(int(iid), set()).update(to)
                 told.setdefault((int(iid), item.get("stage")), set()).update(to)
             else:
-                sent_to.setdefault(id(item), set()).update(to)
+                sent_to[id(item)] = same.setdefault((item.get("title"), item.get("text")), set())
+                sent_to[id(item)].update(to)
         return going, told, sent_to
 
     def roles_of(self, incident: int) -> set[str]:
@@ -347,9 +352,10 @@ class Notices:
         """The heading of a notice to `chat` (about `incident`), as it stands before this notice is recorded — as facts
         (layout.head), which the layout places (layout.py: the title and whom it is to on top):
 
-            #9-P2, Owner & FM (existing)      the incident, its priority, whom, "new" / "existing" / "closed" (`stage`)
+            #9-P2, Existing      the incident, its priority, "New" / "Existing" / "Escalation" / "Closed" (`stage`)
 
-        "To:" names whom this chat's copy went to (`whom`): the step its bottom line says (`said`), else `also`
+        Its "To:" (said on the copy's last line when it is shared: layout.shared) names whom this chat's copy went to
+        (`whom`): the step its bottom line says (`said`), else `also`
         (roles), this notice's, when they are the chat's, else the latest earlier step the chat's roles got — a role
         the priority does not reach said "(escalation)" (owner, 2026-11-12). Chat 0 (the tablet's card) names everyone. A message about no incident: its `title`
         (UNTITLED when it has none), and "To:" the roles of `also`, else the chat's of `to`.
@@ -362,7 +368,8 @@ class Notices:
         refresh had its own path (rehead: the sent copy's heading re-parsed, its lines swapped), and showed the newest
         step twice until the last test of 0.12.251 caught it."""
         if incident is None:
-            return layout.head(title or UNTITLED, audience(set(also or ()) or self.roles_for(chat, to)) or "this chat")
+            return layout.head(title or UNTITLED, audience(set(also or ()) or self.roles_for(chat, to)) or "this chat",
+                               lang=self.lang(chat), own=self.own_roles(chat))
         history = self.state.incident_history(incident)
         if not before and history and _same_step(history[-1], {"stage": stage, **self._reach_field(int(incident))}):
             # the step this notice is folds into the last one (record): its bottom line says it, never the line above too
@@ -375,7 +382,8 @@ class Notices:
         except Exception:  # noqa: BLE001 — the heading is written without its priority, never not at all
             label = incident_tag(incident)
         word = self.word(int(incident), stage, bool(history))
-        return layout.head(label, who, word, self.lang(chat), day=self.day(int(incident)), until=self.until(int(incident)))
+        return layout.head(label, who, word, self.lang(chat), day=self.day(int(incident)), until=self.until(int(incident)),
+                           own=self.own_roles(chat) if chat else None)
 
     def card(self, chat: int, incident: int, stage: str | None, roles, status: str, status_in: dict | None = None,
              at: datetime | None = None, *, to=None, also=None, body: str = "", lead: str = "",
@@ -663,7 +671,7 @@ class Notices:
         if not status:
             return line, ""
         if STEP_SLOT in status:
-            # the words hold the step: one line, nothing apart — and no "(to: Owner)", which its title says
+            # the words hold the step: one line, nothing apart — and no "(to: Owner)": whom it is shared with ends the line (layout.render)
             return status.replace(STEP_SLOT, status_words.without_whom(line)), ""
         return (line.removesuffix(to), f"{status}{to}") if line.endswith(to) else (line, status)
 
@@ -748,7 +756,7 @@ class Notices:
         kept = {k: v for k, v in h.items() if k != "until"}
         return {**kept, "word": self.word(int(incident), None, bool(history)),
                 "to": self.whom(int(incident), self.roles_for(chat) if chat else None, said, history=history)
-                or h["to"], **({"day": d} if (d := self.day(int(incident))) else {}),
+                or h["to"], **({"own": sorted(self.own_roles(chat))} if chat else {}), **({"day": d} if (d := self.day(int(incident))) else {}),
                 **({"until": u} if (u := self.until(int(incident))) else {})}
 
     def record(self, incident: int, stage: str | None, sent: list[tuple[int, object]], at: datetime | None = None,

@@ -1,5 +1,5 @@
 """Need help pressed on Telegram or on the tablet's copy of an alert is said once (architecture review 23, card 4): its
-answer, "🆘 Need help on … (Luc): Owner is asked to act.", stood under a "- 🆘 Need help on … (Luc)" line of its own
+answer, "🆘 Need help on … by Luc: Owner is asked to act.", stood under a "- 🆘 Need help on … by Luc" line of its own
 in every chat and on the tablet's card, until someone acted — pressed in the Cockpit it was said once. A button whose
 answer says the press (skill.yaml `tells`) keeps no line of it, as a closing button. Synthetic villa; names invented."""
 from __future__ import annotations
@@ -33,6 +33,6 @@ def test_need_help_is_said_once_in_every_chat_and_on_the_tablet(tmp_path, chat, 
     owner = SimpleNamespace(name="JM", role="owner", telegram_id=GROUP)
     run(v.buttons.press(GROUP, ["1", "done"], owner, _toast, name="JM"))
     card = k.messages["incident:1"]["status"]                       # VESTA card tells the press on its own line
-    assert any(ln.startswith("- 🆘 Need help ") and ln.endswith("(Luc)") for ln in card), card
+    assert any(ln.startswith("- 🆘 Need help ") and ln.endswith("by Luc") for ln in card), card
     # where it was pressed, as the fault's line says it (status_story: one wording, the moment apart)
     assert any(re.match(r"- 🆘 Need help (on Telegram|in VESTA) at ", ln) for ln in status(v, GROUP)), status(v, GROUP)

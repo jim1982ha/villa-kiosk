@@ -30,6 +30,7 @@ import logging
 from typing import Awaitable, Callable
 
 from vesta_shared.limits import limit
+from vesta_shared.message_format import by
 from vesta_shared.press_words import press_answer
 
 from . import button_data, intake
@@ -147,7 +148,7 @@ class CommandOffers:
         said = f"{(sk.offer or {}).get('pressed') or '/' + sk.command}: “{offer['question']}”"
         await p.toast(said[:toast_chars()])
         kept = _without_offer(p.rows, p.parts[0])
-        await self.delivery.settle(p, f"{said} ({p.person.name})", {"inline_keyboard": kept} if kept else None)
+        await self.delivery.settle(p, by(said, p.person.name), {"inline_keyboard": kept} if kept else None)
         log.info("Chat %s: %s pressed /%s on the question asked", p.chat, p.person.name, sk.command)
         await self.run(TYPED, typed(p.chat, p.presser, p.name, sk.command, offer["question"]),
                        about=offer.get("about") or None)
@@ -161,7 +162,7 @@ class CommandOffers:
         said = ((sk.offer or {}).get("decline") if sk else None) or "Declined"
         await p.toast(said[:toast_chars()])
         kept = _without_offer(p.rows, p.parts[0])
-        await self.delivery.settle(p, f"{said} ({p.person.name})", {"inline_keyboard": kept} if kept else None)
+        await self.delivery.settle(p, by(said, p.person.name), {"inline_keyboard": kept} if kept else None)
         log.info("Chat %s: %s declined /%s", p.chat, p.person.name, sk.command if sk else offer["skill"])
 
 

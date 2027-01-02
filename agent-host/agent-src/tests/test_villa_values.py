@@ -86,9 +86,12 @@ def test_the_buttons_and_the_layout_say_the_words_vesta_ui_reads_them_by():
     # from the agreement (alertButtons, layout); the desk's buttons and the layout's words are held to them here
     from pathlib import Path
     import json
-    from vesta_shared.message_format import STATUS, TO
+    from vesta_shared.message_format import AND, AND_WORD, RECIPIENTS, STATUS, TO
     from vesta_shared.villa_files import shipped_values
     path = Path(__file__).resolve().parents[2] / "rootfs" / "opt" / "vesta" / "host" / "agent-contract.json"
     contract = json.loads(path.read_text(encoding="utf-8"))
     assert dict(shipped_values()["visit"]["buttons"]) == contract["alertButtons"]
-    assert contract["layout"] == {"to": TO.strip(), "status": f"{STATUS}:"}
+    layout = shipped_values()["layout"]
+    assert contract["layout"] == {"to": TO.strip(), "status": f"{STATUS}:", "recipients": RECIPIENTS.strip(),
+                                  "and": AND_WORD, "closed": layout["closed_title"],
+                                  "andBefore": AND, "closedBefore": layout["over_title"]}

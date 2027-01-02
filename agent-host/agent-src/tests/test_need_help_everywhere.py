@@ -48,7 +48,7 @@ def test_need_help_on_an_alerts_card_in_the_cockpit_escalates_it_once_as_telegra
     out = desk.tick(st, datetime.now(timezone.utc))
     assert out["escalated"] == [iid] and st.incident(iid)["state"] == "escalated"
     (owner,) = [s for s in out["send"] if s["to"] == "owner"]
-    assert owner["status"].startswith("Need help in the Cockpit on ") and "(JM): Owner is asked to act." in owner["status"]
+    assert owner["status"].startswith("Need help in the Cockpit on ") and "by JM: Owner is asked to act." in owner["status"]
     assert owner["keyboard"] and owner["stage"] == "escalated"
     run(v.tickets.repair())                                         # read again after the desk told it: told once
     assert desk.tick(st, datetime.now(timezone.utc))["escalated"] == []
@@ -77,7 +77,7 @@ def test_need_help_on_a_finding_opens_one_alert_already_escalated_whose_telegram
     assert inc["state"] == "escalated" and json.loads(inc["payload"])["help_of"] == f"task:{tid}"
     (owner,) = [s for s in out["send"] if s["to"] == "owner"]
     assert owner["keyboard"] and owner["text"] == "Pump ran shorter than expected"
-    assert "(JM): Owner is asked to act." in owner["status"]
+    assert "by JM: Owner is asked to act." in owner["status"]
     run(v.tickets.repair())
     assert k.numbers.get("t-pump") == iid                           # the card carries the alert's number, its story
     desk.reply(st, iid, "done", "owner", now, name="Jim")

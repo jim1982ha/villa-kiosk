@@ -138,7 +138,7 @@ watch:
 
 # ⚠️ THE WATCH ENDS, AND EVERY COPY SAYS SO (owner, 2026-10-25: "mention when/if the fault is fully cleared (and at
 # what time)"): the closing line said "Watch 1h." and nothing came after it. {time}: the villa's time when shown;
-# {watch}: the watch it ran ("1h"). The title then reads "(closed)" and the alert is struck whole.
+# {watch}: the watch it ran ("1h"). The title then reads "Closed" and the alert is struck whole.
 watch_over:
   en: "Closed on {time}: it did not come back within {watch}."
   fr: "Clôturée le {time} : elle n'est pas revenue en {watch}."
@@ -261,7 +261,7 @@ noted:
   ja: "{noted}：{label}"
   ko: "{noted}: {label}"
 
-# read again after a Done ({who}: "Done (JM)"; {words}: what each device reads, joined by "; ")
+# read again after a Done ({who}: "Done by JM"; {words}: what each device reads, joined by "; ")
 still_after_done:
   en: "{who}, but {words}: still open. VESTA keeps watching it."
   fr: "{who}, mais {words}: toujours ouvert. VESTA continue de surveiller."
@@ -478,16 +478,16 @@ visit_monitoring:
   ko: "{time}까지 모니터링"
 
 visit_lock_app:
-  en: "{name} opened from the app ({who}), {time}"
-  fr: "{name} ouverte depuis l’app ({who}), {time}"
-  id: "{name} dibuka dari aplikasi ({who}), {time}"
-  de: "{name} über die App geöffnet ({who}), {time}"
-  es: "{name} abierta desde la app ({who}), {time}"
-  it: "{name} aperta dall’app ({who}), {time}"
-  nl: "{name} geopend via de app ({who}), {time}"
-  zh: "{name} 通过应用被打开（{who}），{time}"
-  ja: "{name} がアプリから開けられました（{who}）、{time}"
-  ko: "{name} 앱에서 열림 ({who}), {time}"
+  en: "{name} opened from the app by {who}, {time}"
+  fr: "{name} ouverte depuis l’app par {who}, {time}"
+  id: "{name} dibuka dari aplikasi oleh {who}, {time}"
+  de: "{name} über die App geöffnet von {who}, {time}"
+  es: "{name} abierta desde la app por {who}, {time}"
+  it: "{name} aperta dall’app da {who}, {time}"
+  nl: "{name} geopend via de app door {who}, {time}"
+  zh: "{name} 通过应用被打开，操作人：{who}，{time}"
+  ja: "{name} がアプリから開けられました、操作者：{who}、{time}"
+  ko: "{name} 앱에서 열림, 처리자: {who}, {time}"
 
 # a lock opened through the villa's system by no known person, the lock naming no one either: never "(?)" (owner's
 # drill #127, 2026-11-06: "opened from the app (?)")

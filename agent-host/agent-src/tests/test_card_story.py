@@ -50,7 +50,7 @@ def told(notices, state, iid, minutes_after):
 
 
 STORY = ["Alert sent (to: FM)", "Reminder sent (to: FM)", "Escalation sent (to: Owner)",
-         "🆘 Need help on Telegram (Wayan)"]
+         "🆘 Need help on Telegram by Wayan"]
 
 
 def test_the_story_is_every_line_telegram_shows_the_first_alert_too(tmp_path):
@@ -132,9 +132,9 @@ def test_a_closing_note_a_note_and_a_long_story_say_what_telegram_says(tmp_path)
     notices.record(iid, "closed", [(FM, "fm")])
     # the same close told once (owner, 2026-11-05, #118): a closing note after it is no step of its own
     assert [x["note"] for x in notices.story(iid)][-2:] == [
-        "🆘 Need help on Telegram (Wayan)", "Cleared in the villa's system on 28/10 at 10:00"]
+        "🆘 Need help on Telegram by Wayan", "Cleared in the villa's system on 28/10 at 10:00"]
     # a ticket taken on in the Cockpit is the Kiosk's own step already ("in progress since … by …"): never told twice
-    note_step(state, iid, "taken", "Ticket opened in the Cockpit on 28/10/2026 10:05 (JM)")
+    note_step(state, iid, "taken", "Ticket opened in the Cockpit on 28/10/2026 10:05 by JM")
     assert "Ticket opened" in notices.history_lines(iid)[-1]
     assert not [x for x in notices.story(iid) if "Ticket opened" in x["note"]]
     # past the 20 lines kept, the counted line has no moment of its own: Telegram's alone (the card keeps every line

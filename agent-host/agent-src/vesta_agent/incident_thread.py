@@ -589,7 +589,7 @@ class IncidentThread:
             if not rec.get("mid") or int(rec["mid"]) != int(mid) or rec.get("settled") and not rec.get("buttons"):
                 return False
             if self.edit is not None and rec.get("text"):
-                await self.edit(chat, int(mid), rec["text"])
+                await self.edit(chat, int(mid), layout.text_of(rec))
             self.state.set_incident_message(iid, chat, _stored({k: v for k, v in rec.items() if k not in ("kb", "interim")}
                                                                 | {"settled": True, "buttons": False}))
             return True
@@ -719,7 +719,7 @@ class IncidentThread:
             rec = self.state.incident_message(iid, chat)
             if look and self.edit and rec.get("text") and rec["mid"] != UNSENT_MID:
                 kb = rec.get("kb") if rec.get("buttons") and not rec.get("settled") else None
-                said = await (self.edit(chat, rec["mid"], rec["text"], kb) if kb else self.edit(chat, rec["mid"], rec["text"]))
+                said = await self.edit(chat, rec["mid"], layout.text_of(rec), *([kb] if kb else []))
                 if said is GONE:
                     log.info("%s in chat %s: message %s is no longer there", iid, chat, rec["mid"])
                     self.state.set_incident_message(iid, chat, {**rec, "gone": True})

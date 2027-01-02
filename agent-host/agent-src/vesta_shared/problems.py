@@ -322,7 +322,7 @@ class Problems:
         tablet's notice — or IN_COCKPIT, the card; `at`: when, now when not said): the one close of an alert by a
         person, read again by the desk (alert_watch.close: `person`, `said` the line it says again — Words for the
         Cockpit's), its reply and its fault's close note the place's words (message_format.done_in: "Done on Telegram
-        (JM)"). From Telegram or the tablet its task closes as a Done (close_incident); in the Cockpit the task closed
+        by JM"). From Telegram or the tablet its task closes as a Done (close_incident); in the Cockpit the task closed
         already (closed_in_kiosk), and the desk tells it (Notes.KIOSK_CLOSED: every chat's line, with its watch).
         Returns a script's `actions` (result.moved).
 
@@ -348,7 +348,7 @@ class Problems:
     @staticmethod
     def reply_said(inc) -> str:
         """What a person answered alert `inc` with, as a line says it now: their close from what was kept of it
-        (Notes.CLOSED_BY: "Done in VESTA (Owner)"), any other answer, and a close kept before 0.12.595, as written."""
+        (Notes.CLOSED_BY: "Done in VESTA by Owner"), any other answer, and a close kept before 0.12.595, as written."""
         reply = str(dict(inc).get("reply") or "")
         fact = notes_of(inc).get(Notes.CLOSED_BY)
         return mf.close_said(fact) if reply and isinstance(fact, dict) else status_words.said_now(reply)
@@ -776,14 +776,14 @@ class Problems:
     @staticmethod
     def note_said(task: dict) -> str:
         """What `task`'s close says on its fault's card: a person's close from what was kept of it (close_fact: "Done
-        in VESTA (Owner)."), any other close's note as written."""
+        in VESTA by Owner."), any other close's note as written."""
         fact = json.loads(task.get("close_fact") or "null")
         return f"{mf.close_said(fact)}." if isinstance(fact, dict) else str(task.get("close_note") or "")
 
     @staticmethod
     def close_said(task: dict, zone: str) -> str:
         """The person's last close of `task` as a line says it: where, when, who — "Done in the Cockpit on 04/11/2026
-        23:45 (JM)" (message_format.acted), from what the task keeps of it (done_where, last_closed_at, closed_who),
+        23:45 by JM" (message_format.acted), from what the task keeps of it (done_where, last_closed_at, closed_who),
         kept when it opens again. ⚠️ ONE WRITER (architecture review 23, cards 6 and 7): the still-there message and the
         night check's message say it alike."""
         at = task.get("last_closed_at") or task.get("done_at")

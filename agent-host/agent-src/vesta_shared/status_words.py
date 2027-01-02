@@ -1,5 +1,5 @@
 """The "Status:" section of an alert card in each chat's language: the engine's own fixed words — the label, every
-step line (message_format.STEPS), "6th time in 7 days", "(to: FM)", "Cleared on …", "Done on … (JM)", the bottom
+step line (message_format.STEPS), "6th time in 7 days", "(to: FM)", "Cleared on …", "Done on … by JM", the bottom
 line's "New alert" / "Still open" — written in every language the People list offers (vesta_agent.policy.LANGUAGES).
 
 ⚠️ EACH CHAT READS ITS OWN LANGUAGE (owner, 2026-10-23: "make the Status section of each chat's copy of an alert
@@ -37,7 +37,8 @@ def _ordinal_en(n: int) -> str:
 #: Each language's words. `to`: whom a line names, at its end; `line`: a step's line where its STEPS entry has none of
 #: its own; `steps`: what each step sent is called ({sent}), and the lines of the steps that read differently (`new`,
 #: `back`); `times`: how many times this week, after the moment; `repeats`: how often a step came in a row, after the
-#: moment (message_format.REPEATS); `acted`: "<what> on <when>" (message_format.acted);
+#: moment (message_format.REPEATS); `acted`: "<what> on <when>" (message_format.acted), `by`: then who did it
+#: (message_format.BY); `recipients`, `and`: whom a shared message is to, on its last line (`with_recipients`);
 #: `since`: since when a lasting repeat's problem lasts, after its count (message_format.SINCE);
 #: `colon` / `stop`: what goes before a tail and at a sentence's end; `sep`: between a step and the desk's words;
 #: `units`: s, min, h, d as timeutil.lasting writes them (each joined to its number), `tight` when the parts go unspaced.
@@ -47,14 +48,14 @@ def _ordinal_en(n: int) -> str:
 WORDS: dict[str, dict] = {
     "fr": {
         "resent": "alerte renvoyée", "on": ("le", "à"),
-        "in_app": "dans VESTA", "status": "Statut", "to": " (à: {who})", "roles": {"owner": "Propriétaire", "fm": "FM", "guest": "Invité"}, "nobody": "personne",
+        "in_app": "dans VESTA", "and": " et ", "recipients": "Destinataires: ", "status": "Statut", "to": " (à: {who})", "roles": {"owner": "Propriétaire", "fm": "FM", "guest": "Invité"}, "nobody": "personne",
         "sent": "Envoyé", "line": "{sent} le {at}{to}",
         "steps": {"lasting": "Répétition « toujours là » publiée", "stronger": "Signal plus fort envoyé", "new": "Alerte envoyée", "reminder": "Rappel envoyé", "escalated": "Escalade envoyée",
                   "update": "Mise à jour envoyée", "back": "Retour: alerte envoyée",
                   "still": "Alerte « toujours là » envoyée", "reopened": "Demande de réouverture envoyée",
                   "closed": "Note de clôture envoyée"},
         "lines": {"lasting": "Toujours là le {at}", "new": "Alerte envoyée le {at}{times}{to}", "back": "De retour le {at}{times}{to}"},
-        "times": ", {n}e fois en {days} jours", "since": " depuis {since}", "repeats": ", {n} fois", "acted": "{what} le {when}", "cleared": "Résolu",
+        "times": ", {n}e fois en {days} jours", "since": " depuis {since}", "repeats": ", {n} fois", "by": " par {who}", "acted": "{what} le {when}", "cleared": "Résolu",
         "night": {"watched": "surveillé jusqu’à {until}", "closed": "Clôturé", "not_back": "il n’est pas revenu"},
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Nouvelle alerte", "still_open": "Toujours en cours",
         "earlier": ("… {n} notification précédente", "… {n} notifications précédentes"),
@@ -65,14 +66,14 @@ WORDS: dict[str, dict] = {
     },
     "id": {
         "resent": "peringatan dikirim lagi", "on": ("pada", "pukul"),
-        "in_app": "di VESTA", "status": "Status", "to": " (kepada: {who})", "roles": {"owner": "Pemilik", "fm": "FM", "guest": "Tamu"}, "nobody": "tidak ada",
+        "in_app": "di VESTA", "and": " dan ", "recipients": "Penerima: ", "status": "Status", "to": " (kepada: {who})", "roles": {"owner": "Pemilik", "fm": "FM", "guest": "Tamu"}, "nobody": "tidak ada",
         "sent": "Terkirim", "line": "{sent} {at}{to}",
         "steps": {"lasting": "Pengulangan \"masih ada\" diposting", "stronger": "Sinyal lebih kuat terkirim", "new": "Peringatan terkirim", "reminder": "Pengingat terkirim", "escalated": "Eskalasi terkirim",
                   "update": "Pembaruan terkirim", "back": "Kembali: peringatan terkirim",
                   "still": "Peringatan \"masih ada\" terkirim", "reopened": "Permintaan buka kembali terkirim",
                   "closed": "Catatan penutupan terkirim"},
         "lines": {"lasting": "Masih ada pada {at}", "new": "Peringatan terkirim {at}{times}{to}", "back": "Muncul lagi {at}{times}{to}"},
-        "times": ", ke-{n} kali dalam {days} hari", "since": " sejak {since}", "repeats": ", {n} kali", "acted": "{what} pada {when}", "cleared": "Selesai",
+        "times": ", ke-{n} kali dalam {days} hari", "since": " sejak {since}", "repeats": ", {n} kali", "by": " oleh {who}", "acted": "{what} pada {when}", "cleared": "Selesai",
         "night": {"watched": "dipantau sampai {until}", "closed": "Ditutup", "not_back": "tidak muncul lagi"},
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Peringatan baru", "still_open": "Masih terbuka",
         "earlier": ("… {n} pemberitahuan sebelumnya", "… {n} pemberitahuan sebelumnya"),
@@ -83,14 +84,14 @@ WORDS: dict[str, dict] = {
     },
     "de": {
         "resent": "Alarm erneut gesendet", "on": ("am", "um"),
-        "in_app": "in VESTA", "status": "Status", "to": " (an: {who})", "roles": {"owner": "Eigentümer", "fm": "FM", "guest": "Gast"}, "nobody": "niemand",
+        "in_app": "in VESTA", "and": " und ", "recipients": "Empfänger: ", "status": "Status", "to": " (an: {who})", "roles": {"owner": "Eigentümer", "fm": "FM", "guest": "Gast"}, "nobody": "niemand",
         "sent": "Gesendet", "line": "{sent} am {at}{to}",
         "steps": {"lasting": "Wiederholung „noch da“ gepostet", "stronger": "Stärkeres Signal gesendet", "new": "Alarm gesendet", "reminder": "Erinnerung gesendet", "escalated": "Eskalation gesendet",
                   "update": "Aktualisierung gesendet", "back": "Zurück: Alarm gesendet",
                   "still": "Alarm „noch da“ gesendet", "reopened": "Bitte um Wiedereröffnung gesendet",
                   "closed": "Abschlussnachricht gesendet"},
         "lines": {"lasting": "Noch da am {at}", "new": "Alarm gesendet am {at}{times}{to}", "back": "Wieder da am {at}{times}{to}"},
-        "times": ", {n}. Mal in {days} Tagen", "since": " seit {since}", "repeats": ", {n} Mal", "acted": "{what} am {when}", "cleared": "Behoben",
+        "times": ", {n}. Mal in {days} Tagen", "since": " seit {since}", "repeats": ", {n} Mal", "by": " von {who}", "acted": "{what} am {when}", "cleared": "Behoben",
         "night": {"watched": "beobachtet bis {until}", "closed": "Geschlossen", "not_back": "nicht wiedergekommen"},
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Neuer Alarm", "still_open": "Weiterhin offen",
         "earlier": ("… {n} frühere Meldung", "… {n} frühere Meldungen"),
@@ -101,14 +102,14 @@ WORDS: dict[str, dict] = {
     },
     "es": {
         "resent": "alerta enviada de nuevo", "on": ("el", "a las"),
-        "in_app": "en VESTA", "status": "Estado", "to": " (para: {who})", "roles": {"owner": "Propietario", "fm": "FM", "guest": "Invitado"}, "nobody": "nadie",
+        "in_app": "en VESTA", "and": " y ", "recipients": "Destinatarios: ", "status": "Estado", "to": " (para: {who})", "roles": {"owner": "Propietario", "fm": "FM", "guest": "Invitado"}, "nobody": "nadie",
         "sent": "Enviado", "line": "{sent} el {at}{to}",
         "steps": {"lasting": "Repetición «sigue ahí» publicada", "stronger": "Señal más fuerte enviada", "new": "Alerta enviada", "reminder": "Recordatorio enviado", "escalated": "Escalado enviado",
                   "update": "Actualización enviada", "back": "De vuelta: alerta enviada",
                   "still": "Alerta «sigue ahí» enviada", "reopened": "Solicitud de reapertura enviada",
                   "closed": "Nota de cierre enviada"},
         "lines": {"lasting": "Sigue ahí el {at}", "new": "Alerta enviada el {at}{times}{to}", "back": "De vuelta el {at}{times}{to}"},
-        "times": ", {n}.ª vez en {days} días", "since": " desde {since}", "repeats": ", {n} veces", "acted": "{what} el {when}", "cleared": "Resuelto",
+        "times": ", {n}.ª vez en {days} días", "since": " desde {since}", "repeats": ", {n} veces", "by": " por {who}", "acted": "{what} el {when}", "cleared": "Resuelto",
         "night": {"watched": "vigilado hasta {until}", "closed": "Cerrado", "not_back": "no volvió"},
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Nueva alerta", "still_open": "Sigue abierta",
         "earlier": ("… {n} aviso anterior", "… {n} avisos anteriores"),
@@ -119,14 +120,14 @@ WORDS: dict[str, dict] = {
     },
     "it": {
         "resent": "avviso inviato di nuovo", "on": ("il", "alle"),
-        "in_app": "in VESTA", "status": "Stato", "to": " (a: {who})", "roles": {"owner": "Proprietario", "fm": "FM", "guest": "Ospite"}, "nobody": "nessuno",
+        "in_app": "in VESTA", "and": " e ", "recipients": "Destinatari: ", "status": "Stato", "to": " (a: {who})", "roles": {"owner": "Proprietario", "fm": "FM", "guest": "Ospite"}, "nobody": "nessuno",
         "sent": "Inviato", "line": "{sent} il {at}{to}",
         "steps": {"lasting": "Ripetizione «ancora presente» pubblicata", "stronger": "Segnale più forte inviato", "new": "Avviso inviato", "reminder": "Promemoria inviato", "escalated": "Escalation inviata",
                   "update": "Aggiornamento inviato", "back": "Di nuovo: avviso inviato",
                   "still": "Avviso «ancora presente» inviato", "reopened": "Richiesta di riapertura inviata",
                   "closed": "Nota di chiusura inviata"},
         "lines": {"lasting": "Ancora presente il {at}", "new": "Avviso inviato il {at}{times}{to}", "back": "Di nuovo il {at}{times}{to}"},
-        "times": ", {n}ª volta in {days} giorni", "since": " da {since}", "repeats": ", {n} volte", "acted": "{what} il {when}", "cleared": "Risolto",
+        "times": ", {n}ª volta in {days} giorni", "since": " da {since}", "repeats": ", {n} volte", "by": " da {who}", "acted": "{what} il {when}", "cleared": "Risolto",
         "night": {"watched": "sorvegliato fino a {until}", "closed": "Chiuso", "not_back": "non è tornato"},
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Nuovo avviso", "still_open": "Ancora aperto",
         "earlier": ("… {n} notifica precedente", "… {n} notifiche precedenti"),
@@ -137,14 +138,14 @@ WORDS: dict[str, dict] = {
     },
     "nl": {
         "resent": "melding opnieuw verzonden", "on": ("op", "om"),
-        "in_app": "in VESTA", "status": "Status", "to": " (aan: {who})", "roles": {"owner": "Eigenaar", "fm": "FM", "guest": "Gast"}, "nobody": "niemand",
+        "in_app": "in VESTA", "and": " en ", "recipients": "Ontvangers: ", "status": "Status", "to": " (aan: {who})", "roles": {"owner": "Eigenaar", "fm": "FM", "guest": "Gast"}, "nobody": "niemand",
         "sent": "Verzonden", "line": "{sent} op {at}{to}",
         "steps": {"lasting": "Herhaling 'nog steeds' geplaatst", "stronger": "Sterker signaal verzonden", "new": "Melding verzonden", "reminder": "Herinnering verzonden", "escalated": "Escalatie verzonden",
                   "update": "Update verzonden", "back": "Terug: melding verzonden",
                   "still": "Melding 'nog steeds' verzonden", "reopened": "Verzoek tot heropenen verzonden",
                   "closed": "Afsluitbericht verzonden"},
         "lines": {"lasting": "Nog steeds aanwezig op {at}", "new": "Melding verzonden op {at}{times}{to}", "back": "Terug op {at}{times}{to}"},
-        "times": ", {n}e keer in {days} dagen", "since": " sinds {since}", "repeats": ", {n} keer", "acted": "{what} op {when}", "cleared": "Opgelost",
+        "times": ", {n}e keer in {days} dagen", "since": " sinds {since}", "repeats": ", {n} keer", "by": " door {who}", "acted": "{what} op {when}", "cleared": "Opgelost",
         "night": {"watched": "bewaakt tot {until}", "closed": "Gesloten", "not_back": "niet teruggekomen"},
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Nieuwe melding", "still_open": "Nog open",
         "earlier": ("… {n} eerdere melding", "… {n} eerdere meldingen"),
@@ -155,13 +156,13 @@ WORDS: dict[str, dict] = {
     },
     "zh": {
         "resent": "已再次发送警报",
-        "in_app": "在 VESTA 中", "with": "，", "status": "状态", "to": " (发给: {who})", "roles": {"owner": "业主", "fm": "FM", "guest": "访客"}, "nobody": "无人",
+        "in_app": "在 VESTA 中", "with": "，", "and": "和", "recipients": "收件人：", "status": "状态", "to": " (发给: {who})", "roles": {"owner": "业主", "fm": "FM", "guest": "访客"}, "nobody": "无人",
         "sent": "已发送", "line": "{at} {sent}{to}",
         "steps": {"lasting": "已发布“仍存在”重复提醒", "stronger": "已发送更强信号", "new": "已发送警报", "reminder": "已发送提醒", "escalated": "已发送升级通知", "update": "已发送更新",
                   "back": "再次出现：已发送警报", "still": "已发送“仍存在”警报", "reopened": "已发送重新打开请求",
                   "closed": "已发送关闭通知"},
         "lines": {"lasting": "{at} 仍存在", "new": "{at} 已发送警报{times}{to}", "back": "{at} 再次出现{times}{to}"},
-        "times": "，{days} 天内第 {n} 次", "since": "（自 {since} 起）", "repeats": "，{n} 次", "acted": "{when} {what}", "cleared": "已解除",
+        "times": "，{days} 天内第 {n} 次", "since": "（自 {since} 起）", "repeats": "，{n} 次", "by": "，操作人：{who}", "acted": "{when} {what}", "cleared": "已解除",
         "night": {"watched": "观察至{until}", "closed": "已关闭", "not_back": "未再出现"},
         "colon": "：", "stop": "。", "sep": "，", "new_alert": "新警报", "still_open": "仍未解决",
         "earlier": ("… 之前 {n} 条通知", "… 之前 {n} 条通知"),
@@ -172,13 +173,13 @@ WORDS: dict[str, dict] = {
     },
     "ja": {
         "resent": "アラートを再送信",
-        "in_app": "VESTAで", "with": "、", "status": "状況", "to": " (宛先: {who})", "roles": {"owner": "オーナー", "fm": "FM", "guest": "ゲスト"}, "nobody": "なし",
+        "in_app": "VESTAで", "with": "、", "and": "と", "recipients": "宛先：", "status": "状況", "to": " (宛先: {who})", "roles": {"owner": "オーナー", "fm": "FM", "guest": "ゲスト"}, "nobody": "なし",
         "sent": "送信済み", "line": "{at} {sent}{to}",
         "steps": {"lasting": "「継続中」の繰り返しを投稿", "stronger": "より強い信号を送信", "new": "アラート送信", "reminder": "リマインダー送信", "escalated": "エスカレーション送信",
                   "update": "更新送信", "back": "再発：アラート送信", "still": "「継続中」アラート送信",
                   "reopened": "再オープン依頼送信", "closed": "終了通知送信"},
         "lines": {"lasting": "{at} 継続中", "new": "{at} アラート送信{times}{to}", "back": "{at} 再発{times}{to}"},
-        "times": "、{days}日間で{n}回目", "since": "（{since}から）", "repeats": "、{n}回", "acted": "{when} {what}", "cleared": "解除",
+        "times": "、{days}日間で{n}回目", "since": "（{since}から）", "repeats": "、{n}回", "by": "、操作者：{who}", "acted": "{when} {what}", "cleared": "解除",
         "night": {"watched": "{until}まで監視", "closed": "終了", "not_back": "再発なし"},
         "colon": "：", "stop": "。", "sep": "、", "new_alert": "新しいアラート", "still_open": "未解決",
         "earlier": ("… 以前の通知 {n} 件", "… 以前の通知 {n} 件"),
@@ -189,13 +190,13 @@ WORDS: dict[str, dict] = {
     },
     "ko": {
         "resent": "알림 다시 전송",
-        "in_app": "VESTA에서", "with": ", ", "status": "상태", "to": " (수신: {who})", "roles": {"owner": "소유자", "fm": "FM", "guest": "게스트"}, "nobody": "없음",
+        "in_app": "VESTA에서", "with": ", ", "and": " 및 ", "recipients": "수신: ", "status": "상태", "to": " (수신: {who})", "roles": {"owner": "소유자", "fm": "FM", "guest": "게스트"}, "nobody": "없음",
         "sent": "전송됨", "line": "{at} {sent}{to}",
         "steps": {"lasting": "'계속됨' 반복 알림 게시", "stronger": "더 강한 신호 전송", "new": "알림 전송", "reminder": "리마인더 전송", "escalated": "에스컬레이션 전송", "update": "업데이트 전송",
                   "back": "재발: 알림 전송", "still": "'계속됨' 알림 전송", "reopened": "재개 요청 전송",
                   "closed": "종료 알림 전송"},
         "lines": {"lasting": "{at} 계속됨", "new": "{at} 알림 전송{times}{to}", "back": "{at} 재발{times}{to}"},
-        "times": ", {days}일 동안 {n}번째", "since": " ({since}부터)", "repeats": ", {n}회", "acted": "{when} {what}", "cleared": "해제됨",
+        "times": ", {days}일 동안 {n}번째", "since": " ({since}부터)", "repeats": ", {n}회", "by": ", 처리자: {who}", "acted": "{when} {what}", "cleared": "해제됨",
         "night": {"watched": "{until}까지 감시", "closed": "종료", "not_back": "다시 발생하지 않음"},
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "새 알림", "still_open": "아직 열림",
         "earlier": ("… 이전 알림 {n}건", "… 이전 알림 {n}건"),
@@ -254,8 +255,61 @@ _TAIL = re.compile("(?:" + "|".join(re.escape(to_tail("\0", lang)).replace(re.es
 
 
 def without_whom(line: str) -> str:
-    """A Status line without its "(to: …)" (`to_tail`), whatever its language: for a message whose title says whom."""
+    """A Status line without its "(to: …)" (`to_tail`), whatever its language: for a message whose last line names its
+    recipients itself, when it is shared (`with_recipients`)."""
     return _TAIL.sub("", line)
+
+
+def recipients(roles, lang: str = "en") -> str:
+    """Roles as a sentence names them, in message_format.ROLES order: "Owner and FM", "Propriétaire et FM"."""
+    w = _w(lang)
+    names = w["roles"] if w else mf.ROLE_SHORT
+    return (w["and"] if w else mf.AND_WORD).join(names[r] for r in mf.ROLES if r in set(roles or ()))
+
+
+def with_recipients(line: str, roles, lang: str = "en") -> str:
+    """A message's last line with whom it is shared with (`roles`: message_format.shared_with), in brackets before its
+    full stop: "New alert (Owner and FM)", "Cleared at 19:05. Watch 1h (Owner and FM)." — "Recipients: Owner and FM" for
+    a message that has no last line (a report); `line` as it is for no role.
+
+    ⚠️ THE ONE WRITER (owner, 2027-01-02: "make it gracefully for all potential footer messages"): every kind of message
+    and every last line gets them here; `split_recipients` reads them back."""
+    whom = recipients(roles, lang)
+    if not whom:
+        return line
+    if not line.strip():
+        return ((w := _w(lang)) and w["recipients"] or mf.RECIPIENTS) + whom
+    end = re.search(r"(?<![.…])[.。]$", line)
+    return f"{line[:end.start()]} ({whom}){end.group(0)}" if end else f"{line} ({whom})"
+
+
+#: What `with_recipients` writes, every language, several roles: the brackets at a line's end, or the whole line.
+_ALL_ROLES = "|".join(re.escape(recipients(mf.ROLES, lang)) for lang in LANGS)
+_SHARED = re.compile(rf" \((?:{_ALL_ROLES})\)([.。]?)$")
+#: ⚠️ THE ROLES ALONE: a villa message whose own text ends "Recipients: Jim" keeps that line.
+_RECIPIENTS = frozenset(with_recipients("", mf.ROLES, lang) for lang in LANGS)
+
+
+def is_recipients(line: str) -> bool:
+    """Is `line` the last line of a shared message that has no other ("Recipients: Owner and FM"), in any language?"""
+    return line in _RECIPIENTS
+
+
+def split_recipients(line: str) -> tuple[str, list[str]]:
+    """(a message's last line without its recipients, the roles they were): `with_recipients` read back, for a message to
+    every role (the only one the villa's own messages name); (line, []) for a line that names none."""
+    if is_recipients(line):
+        return "", list(mf.ROLES)
+    m = _SHARED.search(line)
+    return (line[:m.start()] + m.group(1), list(mf.ROLES)) if m else (line, [])
+
+
+def moved_recipients(line: str, new: str) -> tuple[str, str]:
+    """(`line` without its recipients, `new` with them, in the language `line` says them): a message's last line replaced
+    or followed by `new`. Both as they are when `line` names none."""
+    bare, roles = split_recipients(line)
+    said = lambda lang: with_recipients(bare, roles, lang)      # noqa: E731
+    return (bare, with_recipients(new, roles, next(x for x in LANGS if said(x) == line))) if roles else (line, new)
 
 
 def sep(lang: str = "en") -> str:
@@ -346,24 +400,32 @@ def said_now(text: str, lang: str = "en") -> str:
     return re.sub(r"\(([^()]*)\)", lambda m: f"({person(m.group(1), lang, text[:m.start()])})", text)
 
 
+def by(what: str, whom: str = "", lang: str = "en") -> str:
+    """`what` and who did it: "Done by JM", "Terminé par JM" (message_format.by)."""
+    w = _w(lang)
+    if not w:
+        return mf.by(what, whom)
+    return what + (w["by"].format(who=person(whom, lang, what)) if whom else "")
+
+
 def acted(what: str, when: str, whom: str = "", lang: str = "en") -> str:
-    """A person's act: "Done on 19/10/2026 02:10 (JM)", "Terminé le 19/10/2026 02:10 (JM)" (message_format.acted)."""
+    """A person's act: "Done on 19/10/2026 02:10 by JM", "Terminé le 19/10/2026 02:10 par JM" (message_format.acted)."""
     w = _w(lang)
     if not w:
         return mf.acted(what, when, whom)
-    return w["acted"].format(what=what, when=when) + (f" ({person(whom, lang, what)})" if whom else "")
+    return w["acted"].format(what=what, when=when) + (w["by"].format(who=person(whom, lang, what)) if whom else "")
 
 
 def cockpit(act: str, when: str, whom: str = "", lang: str = "en") -> str:
     """What a person did in the Cockpit (message_format.COCKPIT: "closed", "taken", "reopened"), as a line says it in
-    `lang`: "Done in the Cockpit on 11/10/2026 07:05 (JM)", "Terminé dans le Cockpit le 11/10/2026 07:05 (JM)"."""
+    `lang`: "Done in the Cockpit on 11/10/2026 07:05 by JM", "Terminé dans le Cockpit le 11/10/2026 07:05 par JM"."""
     w = _w(lang)
     return acted(w["cockpit"][act] if w else mf.COCKPIT[act], when, whom, lang)
 
 
 def closed_where(where: str, when: str, whom: str = "", lang: str = "en") -> str:
     """A person's close (or take-on) as a line says it in `lang`, `where` its English words (message_format.DONE_IN,
-    LASTING_IN, NOTHING_IN, TAKEN_IN: "Done on Telegram", "Not a problem in the Cockpit"): "Terminé sur Telegram le 05/11/2026 04:16 (JM)". Words not among
+    LASTING_IN, NOTHING_IN, TAKEN_IN: "Done on Telegram", "Not a problem in the Cockpit"): "Terminé sur Telegram le 05/11/2026 04:16 par JM". Words not among
     them stay as they are, in English.
 
     ⚠️ EVERY PLACE, NOT ONLY THE COCKPIT (architecture review 24): the night check's French message said "Done on
@@ -404,7 +466,7 @@ def stop(lang: str = "en") -> str:
 
 
 def pressed(label_: str, name: str, time: str = "{time}", lang: str = "en") -> str:
-    """A pressed button's line (message_format.PRESSED): "Done on {time} (JM).", the label in the chat's language."""
+    """A pressed button's line (message_format.PRESSED): "Done on {time} by JM.", the label in the chat's language."""
     if not _w(lang):
         return mf.PRESSED.format(label=label_, name=name, time=time)
     return acted(label_, time, name, lang) + stop(lang)

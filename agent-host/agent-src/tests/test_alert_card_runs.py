@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from helpers import bottom, make_agent, status, story, title
+from helpers import bottom, make_agent, recipients, status, story, title
 from ha_fake import FakeHA, tool
 from telegram_fake import BOT
 from vesta_agent import layout
@@ -54,6 +54,8 @@ def rule(v, phase: str, run_no: int, mid: int | None, priority: str | None = Non
     ctx = f"RUN-{run_no}-{phase}-{mid}"
     if mid is not None:
         run(v.on_ha_event("telegram_sent", {"chat_id": chat, "message_id": mid, "bot": BOT, CONTEXT_KEY: ctx}))
+    if extra.get("blueprint", "critical_condition") == "critical_condition":
+        extra.setdefault("all_clear", True)
     run(v.on_ha_event("vesta_critical_event", {
         "blueprint": "critical_condition", "rule_id": RULE, "incident_id": f"{RULE}-{run_no}", "phase": phase,
         "severity": "critical", "label": "Phase C high", "entities": ["sensor.phase_c"], "summary": SUMMARY,
@@ -85,22 +87,25 @@ def same_line(a: str, b: str) -> bool:
     return plain(a) == plain(b)
 
 
-def to_of(text: str) -> str:
-    """Whom an alert's copy is to, as its title says it: "#1-P2, FM (existing)" → "FM" (owner, 2026-12-07)."""
-    return re.fullmatch(r"#\S+, (.+?)(?: \((?:new|existing|cleared|closed)\))?", title(text)).group(1)
+def to_of(v, chat) -> str:
+    """Whom chat `chat`'s copy is to, as its heading keeps it; its last line names them only when it is shared with
+    another role than the chat's (owner, 2027-01-02)."""
+    to, own = v.thread.shown(1)[chat]["parts"]["head"]["to"], {GROUP: "Owner", FM_CHAT: "FM"}[chat]
+    assert recipients(card(v, chat)) == ("" if to.replace(" (escalation)", "") == own else to), (to, card(v, chat))
+    return to
 
 
 def test_to_follows_the_priority_never_the_chat_the_rule_posts_in(agent):
-    # owner, 2026-10-17 (told it reverses 2026-10-16's point 4): a P2 reaches the FM — "To: FM" in the group too, where
+    # owner, 2026-10-17 (told it reverses 2026-10-16's point 4): a P2 reaches the FM — "(FM)" in the group too, where
     # the owner reads it; once escalated, the owner's copy names the owner, and why (owner, 2026-11-12: "To:" is whom
     # that copy went to, "(escalation)" for a role the priority does not reach)
     rule(agent, "opened", 1, 500)
-    assert to_of(card(agent, GROUP)) == "FM"
-    assert to_of(card(agent, FM_CHAT)) == "FM"
+    assert to_of(agent, GROUP) == "FM"
+    assert to_of(agent, FM_CHAT) == "FM"
     tick(agent, 20)
     tick(agent, 50)
-    assert to_of(card(agent, GROUP)) == "Owner (escalation)"
-    assert to_of(card(agent, FM_CHAT)) == "FM"
+    assert to_of(agent, GROUP) == "Owner (escalation)"
+    assert to_of(agent, FM_CHAT) == "FM"
 
 
 def test_an_escalated_alert_names_the_owner_in_his_group_until_it_is_closed(agent):
@@ -109,15 +114,15 @@ def test_an_escalated_alert_names_the_owner_in_his_group_until_it_is_closed(agen
     rule(agent, "opened", 1, 500)
     tick(agent, 20)
     tick(agent, 50)
-    # one state at a time (owner, 2026-12-31, #398): "(escalation)" while open, then "(cleared)", "(closed)"
-    assert title(card(agent, GROUP)) == "#1-P2, Owner (escalation)"
-    assert title(card(agent, FM_CHAT)) == "#1-P2, FM (existing)"
+    # one state at a time (owner, 2026-12-31, #398): "Escalation" while open, then "Cleared", "Closed"
+    assert title(card(agent, GROUP)) == "#1-P2, Escalation"
+    assert title(card(agent, FM_CHAT)) == "#1-P2, Existing"
     rule(agent, "resolved", 1, None)
-    assert title(card(agent, GROUP)) == "#1-P2, Owner (cleared)"
-    assert title(card(agent, FM_CHAT)) == "#1-P2, FM (cleared)"
+    assert title(card(agent, GROUP)) == "#1-P2, Cleared"
+    assert title(card(agent, FM_CHAT)) == "#1-P2, Cleared"
     tick(agent, 400)
-    assert title(card(agent, GROUP)) == "#1-P2, Owner (closed)"
-    assert title(card(agent, FM_CHAT)) == "#1-P2, FM (closed)"
+    assert title(card(agent, GROUP)) == "#1-P2, Closed"
+    assert title(card(agent, FM_CHAT)) == "#1-P2, Closed"
 
 
 def test_an_answer_in_the_group_never_widens_to(agent):
@@ -127,8 +132,8 @@ def test_an_answer_in_the_group_never_widens_to(agent):
     run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:done", "chat_id": GROUP, "user_id": OWNER,
                                                 "message": {"message_id": 500, "chat": {"id": GROUP}}, "bot": BOT}))
     assert agent.tg.toasts, "a press on the rule's own copy, taken over, is the agent's to answer"
-    assert "(cleared)" in card(agent, GROUP).split("\n")[0], card(agent, GROUP)     # closed, watched (owner, 2026-10-25)
-    assert to_of(card(agent, GROUP)) == "FM", card(agent, GROUP)
+    assert title(card(agent, GROUP)).endswith(", Cleared"), card(agent, GROUP)     # closed, watched (owner, 2026-10-25)
+    assert to_of(agent, GROUP) == "FM", card(agent, GROUP)
     # the VESTA UI card tells every step, each to whom it went: the FM's alone
     hist = agent.notices.history_lines(1)
     assert hist and all(ln.endswith(" (to: FM)") for ln in hist), hist
@@ -136,7 +141,7 @@ def test_an_answer_in_the_group_never_widens_to(agent):
 
 def test_a_p1_names_both_roles_from_its_first_message(agent):
     rule(agent, "opened", 1, 500, priority="P1")
-    assert to_of(card(agent, GROUP)) == "Owner & FM"
+    assert to_of(agent, GROUP) == "Owner & FM"
 
 
 def test_the_rules_all_clear_and_the_closing_note_are_one_line(agent):
@@ -165,7 +170,7 @@ def test_not_a_problem_then_the_rules_late_all_clear_tell_the_press_once(agent):
     lines = status_lines(agent, GROUP)
     assert len(lines) == 2 and lines[0].startswith("- Alert sent "), lines
     # as pressed, word for word, then its end (owner, 2026-12-12, #308)
-    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Cleared (?:on|at) {T}\.", lines[1]), lines
+    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} by Owner\. Cleared (?:on|at) {T}\.", lines[1]), lines
     assert not any("Closing note" in ln or "did not come back" in ln for ln in lines), lines
 
 
@@ -185,7 +190,7 @@ def test_the_end_of_an_alert_closed_not_a_problem_is_a_quiet_line_of_its_card(ag
     assert {c: r["mid"] for c, r in shown.items()} == others, shown          # every chat keeps its card
     assert len(agent.tg.sent) == sent, agent.tg.sent[sent:]                    # nothing new rings
     assert ((GROUP, 501) in [tuple(d) for d in agent.tg.deleted]) == villa_says_it, agent.tg.deleted
-    ended = rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Cleared (?:on|at) {T}\."
+    ended = rf"✅ Not a problem (?:on|at) {T} by Owner\. Cleared (?:on|at) {T}\."
     for chat in shown:
         assert re.fullmatch(ended, bottom(card(agent, chat))), card(agent, chat)
     # the tablet's card says the same
@@ -258,7 +263,7 @@ def test_each_restart_of_the_villa_keeps_its_own_message_in_both_chats_after_not
     shown = agent.thread.shown(2)                                        # an alert of its own, the first as it was
     assert {c: shown[c]["mid"] for c in (GROUP, FM_CHAT)} == {GROUP: 501, FM_CHAT: 601}
     assert not {(GROUP, 501), (FM_CHAT, 601)} & {tuple(d) for d in agent.tg.deleted}
-    assert all("(closed)" not in shown[c]["text"] and shown[c]["buttons"] for c in (GROUP, FM_CHAT)), shown
+    assert all("Closed" not in shown[c]["text"] and shown[c]["buttons"] for c in (GROUP, FM_CHAT)), shown
 
 
 def test_a_lasting_repeat_becomes_the_card_of_a_chat_whose_card_was_deleted(agent):
@@ -272,8 +277,8 @@ def test_a_lasting_repeat_becomes_the_card_of_a_chat_whose_card_was_deleted(agen
     agent.tg.gone.add((GROUP, 500))
     rule(agent, "opened", 2, 501, priority="P1")
     shown = agent.thread.shown(1)[GROUP]
-    assert shown["mid"] == 501 and "(closed)" in shown["text"].split("\n")[0], shown
-    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Still there (?:on|at) {T}\.", bottom(shown["text"])), shown
+    assert shown["mid"] == 501 and ", Closed" in shown["text"].split("\n")[0], shown
+    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} by Owner\. Still there (?:on|at) {T}\.", bottom(shown["text"])), shown
     assert (GROUP, 501) not in agent.tg.deleted and len(agent.tg.sent) == sent
 
 
@@ -332,7 +337,7 @@ def test_a_second_end_replaces_the_first_and_a_chat_without_a_card_reads_the_sam
                                                 "user_id": FM, "message": {"message_id": 500, "chat": {"id": FM_CHAT}},
                                                 "bot": BOT}))
     sent = len(agent.tg.sent)
-    ended = rf"✅ Not a problem (?:on|at) {T} \(Wayan\)\. Cleared (?:on|at) {T}\."
+    ended = rf"✅ Not a problem (?:on|at) {T} by Wayan\. Cleared (?:on|at) {T}\."
     rule(agent, "resolved", 1, None)                                      # a newer automation: no message of its own
     rule(agent, "resolved", 1, 601, chat=FM_CHAT)                         # an older one's, replayed: it goes
     rule(agent, "resolved", 1, 602)                                       # in the group, which holds no card
@@ -368,8 +373,8 @@ def test_not_a_problem_is_closed_at_once_and_its_rules_repeats_are_lines_of_its_
                                                 "user_id": OWNER, "message": {"message_id": 500, "chat": {"id": GROUP}},
                                                 "bot": BOT}))
     text = card(agent, GROUP)
-    assert "(closed)" in text.split("\n")[0] and "Watch" not in text, text
-    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\.", status_lines(agent, GROUP)[-1]), text
+    assert ", Closed" in text.split("\n")[0] and "Watch" not in text, text
+    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} by Owner\.", status_lines(agent, GROUP)[-1]), text
     sent = len(agent.tg.sent)
     for mid in (501, 502, 503):
         rule(agent, "opened", 1, mid)                                      # its rule's repeats: nobody rung
@@ -377,7 +382,7 @@ def test_not_a_problem_is_closed_at_once_and_its_rules_repeats_are_lines_of_its_
     # merged into a single telegram notification before?"): the card stays where it is, the villa's messages go
     # (owner, 2026-12-12, #308's rule for every villa message about an alert closed already)
     shown = agent.thread.shown(1)[GROUP]
-    assert shown["mid"] == 500 and "New alert" not in shown["text"] and "(closed)" in shown["text"].split("\n")[0], shown
+    assert shown["mid"] == 500 and "New alert" not in shown["text"] and ", Closed" in shown["text"].split("\n")[0], shown
     assert {(GROUP, m) for m in (501, 502, 503)} <= {tuple(d) for d in agent.tg.deleted}, agent.tg.deleted
     assert len(agent.tg.sent) == sent, agent.tg.sent[sent:]
     # each repeat its own time, on ONE line counted from the close (owner, 2026-11-20, #208: "I still receive telegram
@@ -385,7 +390,7 @@ def test_not_a_problem_is_closed_at_once_and_its_rules_repeats_are_lines_of_its_
     # it that its problem is still there
     lines = status_lines(agent, GROUP)
     assert re.fullmatch(rf"- Still there at {T}, {T}, {T} since {T}", lines[-2]), lines
-    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Still there (?:on|at) {T}\.", lines[-1]), lines
+    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} by Owner\. Still there (?:on|at) {T}\.", lines[-1]), lines
     assert bottom(shown["text"]) == lines[-1], shown
     assert sum(ln.startswith("- Still there") for ln in lines) == 1, lines
     # the tablet's card and the Kiosk fault's story tell it too
@@ -404,8 +409,8 @@ def test_the_all_clear_of_a_run_restarted_after_not_a_problem_is_its_cards(agent
     rule(agent, "opened", 2, 501)                                         # the restarted run's repeat: the same card
     rule(agent, "resolved", 2, 502)                                       # its all-clear: a line of the card
     shown = agent.thread.shown(1)[GROUP]
-    assert shown["mid"] == 500 and "(closed)" in shown["text"].split("\n")[0], shown
-    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Cleared (?:on|at) {T}\.",
+    assert shown["mid"] == 500 and ", Closed" in shown["text"].split("\n")[0], shown
+    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} by Owner\. Cleared (?:on|at) {T}\.",
                         status_lines(agent, GROUP)[-1]), shown
 
 
@@ -433,7 +438,7 @@ def test_a_run_that_came_back_starts_at_a_back_at_line_and_a_reminder_carries_it
     rule(agent, "opened", 2, 502)                       # back within the reopen window: the same #1
     assert set(agent.thread.shown(1)) == {GROUP, FM_CHAT}
     back = card(agent, GROUP)
-    assert back.startswith("#1-P2, FM (existing)\n")
+    assert back.startswith("#1-P2, Existing\n")
     assert re.fullmatch(rf"Back at {T}, 2nd time in 7 days",
                         status(back).removeprefix("⚙️ ")), status(back)
     before = card(agent, GROUP)
@@ -464,7 +469,7 @@ def test_a_run_that_came_back_starts_at_a_back_at_line_and_a_reminder_carries_it
     # showed the reminder (owner, 2026-11-20, live #201); the escalation leaves the FM's copy as it was
     assert re.fullmatch(rf"- Alert sent {T} \(to: FM\)", lines[0]) and lines[2].startswith("- Back at "), lines
     assert lines[3].startswith("- Reminder sent ") and "Reminder" not in card(agent, GROUP), lines
-    assert card(agent, FM_CHAT) == fm_before and to_of(fm_before) == "FM", fm_before
+    assert card(agent, FM_CHAT) == fm_before and to_of(agent, FM_CHAT) == "FM", fm_before
 
 
 def test_the_back_line_counts_the_runs_and_an_older_record_has_none():
@@ -512,7 +517,7 @@ def test_every_step_is_one_line_of_the_step_table_and_said_the_same_everywhere()
         state = Hist()
         n = Notices(state, lambda: None, "UTC")
         assert stage in STAGES and message("fm", "x", incident=7, stage=stage)["stage"] == stage
-        assert head_text(n.heading(-1, 7, to="fm", stage=stage)).split("\n")[0] == f"#7 ({step.title})"
+        assert head_text(n.heading(-1, 7, to="fm", stage=stage)).split("\n")[0] == {"new": "#7, New", "existing": "#7, Existing", "closed": "#7, Closed"}[step.title]
         n.record(7, stage, [(-1, "fm")], at)
         line = step.line.format(sent=step.sent, at="16/10/2026 18:20", times="", who="FM")
         assert layout.status_story.texts(n.story_lines(7))[-1] == f"- {line}", stage
@@ -541,7 +546,7 @@ def test_a_follow_rule_of_a_kind_with_no_route_is_retitled_by_its_names_priority
     # villa-wide setting); the agent's card replaces it in the group with the priority its name gives, and its "To:"
     follows(agent, blueprint, rule_id, 500)
     grp = card(agent, GROUP)
-    assert title(grp) == f"#1-{prio}, {to} (new)", grp
+    assert title(grp) == f"#1-{prio}, New", grp
     # the villa's own message is taken over: rewritten in place (P2: no buttons for the owner), or replaced by the card
     # with the owner's buttons (P1) — never left with its villa-wide "To:"
     assert agent.thread.shown(1)[GROUP]["mid"] == 500 or (GROUP, 500) in agent.tg.deleted
@@ -596,7 +601,7 @@ def test_an_end_naming_every_sensor_goes_on_the_card_of_the_one_that_was_wet(age
     leak, both = ["binary_sensor.kitchen_leak"], ["binary_sensor.laundry_leak", "binary_sensor.kitchen_leak"]
     rule(agent, "opened", 1, 500, priority="P1", entities=leak, rule_uid="77")
     rule(agent, "resolved", 2, 501, priority="P1", entities=both, rule_uid="77")
-    assert title(card(agent, GROUP)) == "#1-P1, Owner & FM (cleared)"
+    assert title(card(agent, GROUP)) == "#1-P1, Cleared"
     assert bottom(card(agent, GROUP)).startswith("✅ Cleared"), card(agent, GROUP)
 
 
@@ -606,4 +611,4 @@ def test_an_end_of_other_sensors_leaves_the_alert_open(agent):
     rule(agent, "opened", 1, 500, priority="P1", entities=leak, rule_uid="77")
     rule(agent, "resolved", 2, None, priority="P1", entities=other, rule_uid="77")
     rule(agent, "resolved", 3, None, priority="P1", entities=leak + other, rule_uid="78", rule_id="automation.other")
-    assert title(card(agent, GROUP)) == "#1-P1, Owner & FM (new)"
+    assert title(card(agent, GROUP)) == "#1-P1, New"

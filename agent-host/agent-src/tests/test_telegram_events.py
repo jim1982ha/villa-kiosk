@@ -150,8 +150,8 @@ def test_a_press_in_a_private_chat_is_answered_there_and_its_buttons_go(agent):
     # the receipt at once, then the desk's own close with its watch (architecture review 21 card 1): this message only
     assert {(c, m) for c, m, _ in agent.tg.edits} == {(FM, mid)}
     chat, m, text = agent.tg.edits[0]
-    assert re.fullmatch(r"🚨 Incident #1: pump stopped\n\nDone on .+ \(FM\)\.", text)    # what, when, then who, its bottom line
-    assert re.search(r" (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(FM\)\.$", text)
+    assert re.fullmatch(r"🚨 Incident #1: pump stopped\n\nDone on .+ by FM\.", text)    # what, when, then who, its bottom line
+    assert re.search(r" (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d by FM\.$", text)
 
 
 def test_telegram_gets_plain_text_not_markdown(agent):
@@ -243,7 +243,7 @@ def test_an_answer_settles_the_alert_in_every_chat_and_its_reminder(agent):
     assert {c for c, _, _ in agent.tg.edits} == {OWNER, GROUP, FM}
     shown = {c: r["text"] for c, r in agent.thread.shown(iid).items()}
     assert set(shown) == {OWNER, GROUP, FM} and len(set(shown.values())) == 1, shown
-    assert re.search(r"\n(?:(?:✅|⚠️|⚙️) )?Done (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(FM\)\.", shown[GROUP]), shown[GROUP]
+    assert re.search(r"\n(?:(?:✅|⚠️|⚙️) )?Done (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d by FM\.", shown[GROUP]), shown[GROUP]
     # settled once: no chat still shows the incident's buttons unanswered
     assert not [c for c, r in agent.thread.shown(iid).items() if r["buttons"] and not r["settled"]]
 

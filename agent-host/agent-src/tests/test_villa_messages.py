@@ -4,6 +4,8 @@ message in the group's language. If the Agent is down, the English one stays"). 
 invented."""
 from __future__ import annotations
 
+import pytest
+
 from vesta_agent import background
 from ai_fake import FakeAI
 from telegram_fake import BOT
@@ -11,9 +13,11 @@ from test_alert_translation import FM_FR, GROUP, run, translator, villa
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.villa_messages import keyboard, shape
 
-# as the villa's template writes it now: whom in its title, its one bottom line under its text (owner, 2026-12-07
-# and 08); OPENED, as before
-RING = ("<b>🔔 Visitor at Parking Doorbell, Owner &amp; FM</b>\n<blockquote>Someone is at the door.</blockquote>\n"
+# as the villa's template writes it now: its title alone, its recipients in its one bottom line (owner, 2027-01-02);
+# RING_BEFORE as a villa that has not the new file yet: whom in its title (owner, 2026-12-08); OPENED, as before that
+RING = ("<b>🔔 Visitor at Parking Doorbell</b>\n<blockquote>Someone is at the door.</blockquote>\n"
+        "<blockquote><i>⚠️ New alert (Owner and FM)</i></blockquote>")
+RING_BEFORE = ("<b>🔔 Visitor at Parking Doorbell, Owner &amp; FM</b>\n<blockquote>Someone is at the door.</blockquote>\n"
         "<blockquote><i>⚠️ New alert</i></blockquote>")
 OPENED = ("<b>🔔 Visitor at Parking Doorbell</b>\nTo: Owner &amp; FM\n<blockquote>Someone is at the door.</blockquote>"
           "\n\nStatus:\n<blockquote><i>✅ Opened at 09:03:27 at the gate</i></blockquote>")
@@ -25,24 +29,25 @@ async def settle(v):
     await v.translations.idle()
 
 
-async def ring(v, chat=FM_FR, mid=700, ctx="RING-1"):
+async def ring(v, chat=FM_FR, mid=700, ctx="RING-1", message=RING):
     await v.on_ha_event("telegram_sent", {"chat_id": chat, "message_id": mid, "bot": BOT, CONTEXT_KEY: ctx})
-    await v.on_ha_event("vesta_message", {"message": RING, "buttons": GATE, CONTEXT_KEY: ctx})
+    await v.on_ha_event("vesta_message", {"message": message, "buttons": GATE, CONTEXT_KEY: ctx})
 
 
-def test_the_villas_doorbell_is_drawn_again_in_the_chats_language_and_keeps_its_button(tmp_path, monkeypatch):
+@pytest.mark.parametrize("message", [RING, RING_BEFORE])
+def test_the_villas_doorbell_is_drawn_again_in_the_chats_language_and_keeps_its_button(tmp_path, monkeypatch, message):
     v = villa(tmp_path)
     ai = FakeAI(translator).install(monkeypatch)
 
     async def go():
-        await ring(v)
+        await ring(v, message=message)
         await settle(v)
     run(go())
     (chat, mid, text), = v.tg.edits
     assert (chat, mid) == (FM_FR, 700)
-    assert text.startswith("(fr) 🔔 Visitor at Parking Doorbell, Owner & FM\n"), text
+    assert text.startswith("(fr) 🔔 Visitor at Parking Doorbell\n"), text
     # its one bottom line last, no "Statut:" above it (owner, 2026-12-07)
-    assert text.endswith("\n(fr) Someone is at the door.\n(fr) ⚠️ New alert") and "Statut" not in text, text
+    assert text.endswith("\n(fr) Someone is at the door.\n(fr) ⚠️ New alert (Propriétaire et FM)") and "Statut" not in text, text
     # its Unlock button kept: an edit without it would have removed it
     assert v.tg.edit_keyboards == [{"inline_keyboard": [[{"text": "🔓 Unlock Gate", "callback_data": "/unlock_gate"}]]}]
     assert len(ai.runs) == 1 and "Someone is at the door." in ai.runs[0]["prompt"]
@@ -130,7 +135,7 @@ def test_a_message_the_agent_already_owns_is_left_to_its_incident(tmp_path, monk
 
 
 def test_the_villas_layout_is_read_whatever_its_tags():
-    assert shape(RING) == ("🔔 Visitor at Parking Doorbell", "Owner & FM", ["Someone is at the door."], ["⚠️ New alert"])
+    assert shape(RING) == shape(RING_BEFORE) == ("🔔 Visitor at Parking Doorbell", "Owner & FM", ["Someone is at the door."], ["⚠️ New alert"])
     assert shape("Just a line") == ("", "", [], [])
     assert keyboard([["A", "/a"], ["B", "/b"]]) == {"inline_keyboard": [[{"text": "A", "callback_data": "/a"},
                                                                          {"text": "B", "callback_data": "/b"}]]}

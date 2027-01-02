@@ -56,7 +56,7 @@ def test_a_request_approved_seconds_before_a_restart_is_ended_at_the_start(tmp_p
     v = restarted(v)                                                       # …and is back 40 s later
     assert v.state.approval(msg.approval_id)["status"] == "done"            # the curtain reads open: done
     (_, _, text), = v.tg.edits
-    assert re.search(r"\nOpened .*\nApproved on \d\d/\d\d/\d{4} \d\d:\d\d \(JM\)\.$", text)
+    assert re.search(r"\nOpened .*\nApproved on \d\d/\d\d/\d{4} \d\d:\d\d by JM\.$", text)
 
 
 def test_a_request_copy_sent_but_never_recorded_before_a_stop_loses_its_buttons_like_the_others(tmp_path):
@@ -102,7 +102,7 @@ def test_a_request_copy_sent_but_never_recorded_before_a_stop_loses_its_buttons_
     run(v.housekeeping())
     shows = {(c, m): t for c, m, t in v.tg.edits}
     for chat, mid in sent.items():                           # every copy says it, its buttons gone
-        assert re.search(r"\nRefused on .* \(JM\)\. Nothing was done\.$", shows.get((chat, mid), "")), \
+        assert re.search(r"\nRefused on .* by JM\. Nothing was done\.$", shows.get((chat, mid), "")), \
             (chat, mid, v.tg.edits)
     assert v.tg.edit_keyboards == [None] * len(v.tg.edits)
 
@@ -115,7 +115,7 @@ def test_a_decision_whose_copies_never_said_so_says_it_at_the_start(tmp_path):
     assert v.tg.edits == []
     v = restarted(v)
     (_, _, text), = v.tg.edits
-    assert re.search(r"\nRefused on .* \(JM\)\. Nothing was done\.$", text) and "Status:" not in text
+    assert re.search(r"\nRefused on .* by JM\. Nothing was done\.$", text) and "Status:" not in text
     v = restarted(v)
     assert len(v.tg.edits) == 1                                            # settled once: a later start changes nothing
 
@@ -134,7 +134,7 @@ def test_a_copy_telegram_did_not_take_is_tried_again_until_it_shows(tmp_path):
     v.tg.refuse.discard("edit")
     run(v.housekeeping())
     (_, _, text), = v.tg.edits
-    assert re.search(r"\nApproved on .* \(JM\)\.$", text) and "Status:" not in text
+    assert re.search(r"\nApproved on .* by JM\.$", text) and "Status:" not in text
     run(v.housekeeping())
     assert len(v.tg.edits) == 1                                            # shown: never sent again
 
@@ -202,7 +202,7 @@ def test_the_intrusion_is_said_when_no_owner_chat_takes_the_siren_request(tmp_pa
     run(v.outcome.carry_out({"siren_gate": R.siren(True, "Intrusion suspected.", ("owner", "fm"))}, "alert-desk"))
     (chat, text, kb), = v.tg.sent
     assert chat == FABIEN and kb is None
-    assert text.startswith(f"{SIREN_TITLE}, ") and \
+    assert text.startswith(f"{SIREN_TITLE}\n") and \
         "\nIntrusion suspected.\nThe siren cannot be requested: no chat of the owner's" in text
 
 
@@ -217,7 +217,7 @@ def test_a_person_listed_twice_is_named_one_way_in_a_chat(tmp_path):
     run(v.approvals.ask(msg))
     _press(v, msg, chat=GROUP)
     (_, _, text), = v.tg.edits
-    assert bool(re.search(r"\nApproved on .* \(JM_FM\)\.$", text))                        # the name the group knows, as an alert press
+    assert bool(re.search(r"\nApproved on .* by JM_FM\.$", text))                        # the name the group knows, as an alert press
     assert "(by JM_FM on " in v.approvals.now()
     assert v.policy().roster.member(JM, GROUP).name == v.policy().roster.name_in(JM, GROUP) == "JM_FM"
 
@@ -238,11 +238,11 @@ def test_a_report_asked_for_in_a_chat_and_cut_by_a_stop_says_so_at_the_start(tmp
     assert (chat, mid) == (JM, 4242)
     # the one sentence for a report that did not come, its cut variant (api_errors.NOT_COME, scan 4), written over its
     # waiting message in the one layout: titled as when its AI could not run, "To:" its readers (owner, 2026-10-23)
-    assert text.startswith("Report not prepared, Owner\n"), text
+    assert text.startswith("Report not prepared\n"), text
     assert re.fullmatch(r"The weekly report you asked for at \d\d/\d\d/\d{4} \d\d:\d\d could not be prepared: the agent "
                         r"was restarted meanwhile\. Ask again to have it\.", body(text))
     from vesta_shared.message_layout import telegram_entities
-    assert telegram_entities(text)[0] == {"type": "bold", "offset": 0, "length": len("Report not prepared, Owner")}
+    assert telegram_entities(text)[0] == {"type": "bold", "offset": 0, "length": len("Report not prepared")}
     v = restarted(v)
     assert len(v.tg.edits) == 1                                            # said once
 
@@ -430,8 +430,8 @@ def test_a_question_being_answered_when_the_agent_stops_is_said_at_the_start(tmp
                                            r"agent: send it again to have its answer\.", body(said[0])), said
     # in the one layout, under its own title (owner, 2026-10-23), sent new or written over its waiting message alike
     from vesta_shared.message_layout import telegram_entities
-    assert said[0].startswith("Question not answered, Owner\n"), said
-    assert telegram_entities(said[0])[0] == {"type": "bold", "offset": 0, "length": len("Question not answered, Owner")}
+    assert said[0].startswith("Question not answered\n"), said
+    assert telegram_entities(said[0])[0] == {"type": "bold", "offset": 0, "length": len("Question not answered")}
     v = restarted(v)
     assert len([t for _, t, _ in v.tg.sent if "interrupted by a restart" in t] +
                [t for _, _, t in v.tg.edits if "interrupted by a restart" in t]) == 1    # said once

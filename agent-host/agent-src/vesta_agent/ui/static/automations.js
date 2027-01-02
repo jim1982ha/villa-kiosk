@@ -98,7 +98,11 @@ function say(a, k) {
   if (f.t === "time") return String(v).slice(0, 5);
   if (k === "bad_states") return same(arr(v), ["on"]) ? "detected" : arr(v).join(", ");
   if (/weekday/.test(k)) return arr(v).map((d) => DAYS[d] || d).join(" and ");
-  if (k === "vesta_priority") return v === "follow" ? "the priority assigned by the VESTA Agent" : v;
+  if (k === "vesta_priority") {
+    // "follow" in the blueprint's own words when it means something else ("All channels": the channel test)
+    const l = label(a, k, v);
+    return v !== "follow" ? v : /VESTA Agent|^follow$/i.test(l) ? "the priority assigned by the VESTA Agent" : l.toLowerCase();
+  }
   if (/priority/.test(k)) return label(a, k, v);
   if (f.t === "select") return label(a, k, v).toLowerCase();
   return String(v ?? DASH);
@@ -106,6 +110,8 @@ function say(a, k) {
 
 // ---- one sentence per blueprint: words, and {setting} where a value sits
 const num = (a) => val(a, "alert_mode") === "numeric";
+// what is sent: its title, or "it" (a blueprint saved before it had one, or a title left empty: the message is its title)
+const sent = (a) => (bps[a.path].alert_label && String(val(a, "alert_label") ?? "").trim() ? "{alert_label}" : "it");
 const SAY = {
   critical_condition: (a) => (num(a) ? "When {watched_entities} stays {direction} {threshold}" : "When {watched_entities} is {bad_states}")
     + (secsOf(val(a, "confirm_for")) ? " for {confirm_for}" : " {confirm_for}") + ", send {alert_label} as {vesta_priority}."
@@ -119,12 +125,12 @@ const SAY = {
   critical_presence_guard: () => "While the villa is empty, when {trigger_entities} detects presence, send {alert_label} as {vesta_priority}. Close the visit after {clear_for}.",
   roi_condition: (a) => ({ numeric: "When {watched_entities} is set {numeric_direction} {numeric_threshold}", sun: val(a, "sun_after") ? "When {watched_entities} is on after sunrise" : "When {watched_entities} is on in daylight", time_window: "When {watched_entities} is on or open from {window_after} to {window_before}" })[val(a, "mode")] + " for {min_duration}, add it to the report under {report_bucket}.",
   roi_idle_load: () => "When {load_entities} runs for {min_duration} while {occupancy_entities} detects no presence, add it to the report under {report_bucket}.",
-  roi_runtime_cap: () => "When {load_entities} runs for {max_runtime} without a break, send it as {vesta_priority}.",
+  roi_runtime_cap: (a) => "When {load_entities} runs for {max_runtime} without a break, send " + sent(a) + " as {vesta_priority}.",
   roi_schedule_overrun: () => "When {power_sensor} stays above {power_threshold} for {min_duration} outside {schedule_entity}, add it to the report under {report_bucket}.",
-  roi_vacancy_waste: () => "When {load_entities} runs for {min_duration} while the villa is empty, add it to the report. From {push_watts_threshold}, send it as {vesta_priority}.",
-  audit_config_integrity: () => "Every day at {scan_time}, when a critical automation is off, send it as {vesta_priority}.",
-  audit_coverage: () => "On day {digest_day} of the chosen months at {digest_time}, send the known gaps as {vesta_priority}.",
-  audit_notification_path: () => "On {test_weekday} at {test_time}, send a test message to every chat and phone.",
+  roi_vacancy_waste: (a) => "When {load_entities} runs for {min_duration} while the villa is empty, add it to the report. From {push_watts_threshold}, send " + sent(a) + " as {vesta_priority}.",
+  audit_config_integrity: (a) => "Every day at {scan_time}, when a critical automation is off, send " + sent(a) + " as {vesta_priority}.",
+  audit_coverage: (a) => "On day {digest_day} of the chosen months at {digest_time}, send " + (sent(a) === "it" ? "the known gaps" : sent(a)) + " as {vesta_priority}.",
+  audit_notification_path: (a) => "On {test_weekday} at {test_time}, send " + (sent(a) === "it" ? "a test message" : sent(a)) + (val(a, "vesta_priority") === "follow" ? " to" : " as") + " {vesta_priority}.",
   audit_registry_hygiene: () => "On {scan_weekday} at {scan_time}, when {watched_entities} is in the wrong room, send {alert_label} as {vesta_priority}.",
 };
 const second = (a) => val(a, "second_priority") && val(a, "second_priority") !== "none";

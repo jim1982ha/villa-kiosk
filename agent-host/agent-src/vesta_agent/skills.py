@@ -731,7 +731,7 @@ def _buttons(raw) -> list[dict]:
     Telegram's 64 bytes of button data, button_data.ALERT), a label what the button says, a mark one of
     message_format.MARK_ICONS, `labels` the label in other languages ({code: label}: how each chat's Status names a
     press, owner 2026-10-23), `closes` true when on_reply closes the alert, `tells` true when on_reply's answer says the
-    press itself — a close always does ("✅ Done on … (JM).") — so its line is left to that answer while it is a copy's
+    press itself — a close always does ("✅ Done on … by JM.") — so its line is left to that answer while it is a copy's
     last word (status_story.lines; a close's: note_press keeps none). `takes` true when on_reply takes the
     alert on as a ticket in the Kiosk (result.take_on: its take-on step says the press, note_press keeps none); `until`
     "taken": the button is offered only until the alert is taken on (alert_buttons.AlertButtons.offered; owner,

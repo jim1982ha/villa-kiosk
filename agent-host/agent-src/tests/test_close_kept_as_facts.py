@@ -32,10 +32,10 @@ def test_a_report_says_a_close_made_before_in_the_words_of_today(tmp_path, monke
     c.ha_alerts = lambda: []
     iid, _ = alert(st)
     desk.reply(st, iid, "done", "owner", datetime.now(timezone.utc), name="Jim", place="tablet")
-    assert [r["outcome"] for r in facts._alert_rows(c)] == ["Done in VESTA (Jim)"]
+    assert [r["outcome"] for r in facts._alert_rows(c)] == ["Done in VESTA by Jim"]
     # the place gets another name after the press: one table changes, and the close made before says it
     monkeypatch.setitem(mf.DONE_IN, mf.ON_TABLET, "Done in the app")
-    assert [r["outcome"] for r in facts._alert_rows(c)] == ["Done in the app (Jim)"]
+    assert [r["outcome"] for r in facts._alert_rows(c)] == ["Done in the app by Jim"]
 
 
 def test_a_task_closed_before_says_its_close_in_the_words_of_today(tmp_path, monkeypatch):
@@ -46,16 +46,16 @@ def test_a_task_closed_before_says_its_close_in_the_words_of_today(tmp_path, mon
     # the place gets another name after the press: the still-there message and the night check say it
     monkeypatch.setitem(mf.DONE_IN, mf.ON_TABLET, "Done in the app")
     said = Problems.close_said(st.task(tid), "UTC")
-    assert said.startswith("Done in the app on ") and said.endswith("(Jim)")
+    assert said.startswith("Done in the app on ") and said.endswith("by Jim")
 
 
 def test_the_cockpit_card_says_a_close_made_before_in_the_words_of_today(tmp_path, monkeypatch):
     st = Store(str(tmp_path / "s.db"))
     iid, tid = alert(st)
     desk.reply(st, iid, "done", "owner", datetime.now(timezone.utc), name="Jim", place="tablet")
-    assert Problems(st).card(st.task(tid))["note"] == "Done in VESTA (Jim)."
+    assert Problems(st).card(st.task(tid))["note"] == "Done in VESTA by Jim."
     monkeypatch.setitem(mf.DONE_IN, mf.ON_TABLET, "Done in the app")
-    assert Problems(st).card(st.task(tid))["note"] == "Done in the app (Jim)."
+    assert Problems(st).card(st.task(tid))["note"] == "Done in the app by Jim."
 
 
 def test_closes_saved_as_sentences_are_kept_as_facts_once_the_agent_starts(tmp_path, monkeypatch):
@@ -74,15 +74,15 @@ def test_closes_saved_as_sentences_are_kept_as_facts_once_the_agent_starts(tmp_p
     st = Store(st.path)                                        # the Agent starts
     c.store = st
     monkeypatch.setitem(mf.DONE_IN, mf.ON_TABLET, "Done in the app")
-    assert [r["outcome"] for r in facts._alert_rows(c)] == ["Done in the app (Owner in VESTA)"]
-    assert Problems(st).card(st.task(tid))["note"] == "Done in the app (Owner in VESTA)."
+    assert [r["outcome"] for r in facts._alert_rows(c)] == ["Done in the app by Owner in VESTA"]
+    assert Problems(st).card(st.task(tid))["note"] == "Done in the app by Owner in VESTA."
     assert Problems.close_said(st.task(tid), "UTC").startswith("Done in the app on ")
 
 
 def test_a_close_saved_without_its_place_reads_as_it_did(tmp_path):
     st = Store(str(tmp_path / "s.db"))
     iid, tid = alert(st)
-    st.close_task(tid, "done", "Done (Jim).", "Jim")
+    st.close_task(tid, "done", "Done by Jim.", "Jim")
     before = Problems.close_said(st.task(tid), "UTC")
     st.db.execute("ALTER TABLE tasks DROP COLUMN close_fact")
     st.db.commit()

@@ -113,6 +113,31 @@ def no_platform_name(text: str) -> str:
 _SPACED = re.compile(f"(?P<kept>{_KEPT})|(?<=\\S)[   ]+(?=[:;!?](?:\\s|$|[\"'»)\\]]))", re.S)
 
 
+class Headed(str):
+    """A text in the shape: its first line is its title, whatever it says; `foot`: its last line is its bottom line.
+
+    ⚠️ KNOWN, NEVER GUESSED (owner, 2027-01-02): a message was told from an AI's answer by the roles in its first line;
+    without them "Daily report, 02/01/2027" is any sentence. Who writes a message in the shape says so, and every step
+    on its way to Telegram keeps it (`like`). An alert's first line is still known by itself (message_layout.INCIDENT_TITLE), and so is
+    one sent before (message_layout.split_head)."""
+    foot = False
+
+    def __new__(cls, text: str, foot: bool = False):
+        it = super().__new__(cls, text)
+        it.foot = foot
+        return it
+
+    def __getitem__(self, at):
+        """Its start, still headed (a text cut at Telegram's limit); any other piece is plain text."""
+        got = super().__getitem__(at)
+        return Headed(got, self.foot and len(got) == len(self)) if isinstance(at, slice) and not at.start else got
+
+
+def like(text: str, new: str) -> str:
+    """`new`, the text `text` became (cut, its Markdown removed): still in the shape when `text` was (`Headed`)."""
+    return Headed(new, text.foot) if isinstance(text, Headed) else new
+
+
 def tight_punctuation(text: str) -> str:
     """`text` with no space before a colon, a semicolon, "!" or "?": "(à: FM)", "Toujours ouvert:", in every language.
 
@@ -121,7 +146,7 @@ def tight_punctuation(text: str) -> str:
     Status lines, the desk's French words and whatever the AI wrote in French had one, the English none. Applied where
     every message reaches Telegram (telegram.layout, Telegram.edit), so the AI's words, a skill's and the engine's all
     read the same. Code, links and a time like 14:38 stay as they are; "« » " quotes keep their spaces."""
-    return _SPACED.sub(lambda m: m["kept"] or "", text or "")
+    return like(text, _SPACED.sub(lambda m: m["kept"] or "", text or ""))
 
 
 def no_platform_name_in(notes, keep: tuple[str, ...] = ()):
@@ -171,7 +196,8 @@ def split_message(text: str, limit: int | None = None) -> list[str]:
         cur += p
     if cur.strip():
         parts.append(cur.rstrip())
-    return parts
+    # the first part keeps the title, the last one the message's bottom line: whole in no part, so a part is read as text
+    return [Headed(parts[0])] + parts[1:] if isinstance(text, Headed) and parts else parts
 
 
 def fmt_money(amount: float, currency: str) -> str:

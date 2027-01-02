@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
+from vesta_shared.messaging import Headed, tg_len
+
 from .roster import Person
 
 
@@ -37,6 +39,18 @@ class Press:
 TELEGRAM, TABLET = "telegram", "tablet"
 
 
+def as_sent(msg: dict) -> str:
+    """A pressed message's words, known as a message in the shape (messaging.Headed) when Telegram shows its first line
+    as its title, bold and whole, and its last line as its bottom line, in italics: an answer to a person has no style."""
+    text = str(msg.get("text") or msg.get("caption") or "")
+    spans = [(x.get("type"), x.get("offset"), x.get("length")) for x in
+             (msg.get("entities" if msg.get("text") else "caption_entities") or []) if isinstance(x, dict)]
+    if ("bold", 0, tg_len(text.split("\n", 1)[0])) not in spans:
+        return text
+    last = tg_len(text.rpartition("\n")[2])
+    return Headed(text, ("italic", tg_len(text) - last, last) in spans)
+
+
 def from_telegram(q: dict, chat: int, person: Person | None, parts: list[str],
                   toast: Callable[[str], Awaitable]) -> Press:
     """A Telegram button press, as Home Assistant fired it (telegram_callback): the ONE reading of its fields."""
@@ -44,7 +58,7 @@ def from_telegram(q: dict, chat: int, person: Person | None, parts: list[str],
     mid = msg.get("message_id")
     return Press(chat=chat, mid=int(mid) if str(mid or "").lstrip("-").isdigit() else None, presser=q.get("user_id"),
                  person=person, parts=parts, toast=toast, name=q.get("from_first"),
-                 words=str(msg.get("text") or msg.get("caption") or ""),
+                 words=as_sent(msg),
                  rows=[list(r) for r in ((msg.get("reply_markup") or {}).get("inline_keyboard") or []) if isinstance(r, list)],
                  caption=msg.get("caption") is not None or bool(msg.get("document") or msg.get("photo")))
 

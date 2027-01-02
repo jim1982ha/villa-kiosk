@@ -64,7 +64,7 @@ def closed(by: str, iso: str | None, zone: str, end: bool = False, kind: Close =
 
 
 def helped(by: str, iso: str | None, zone: str) -> Words:
-    """"Need help in the Cockpit on 30/10/2026 17:20 (JM)" in every language — a person pressed Need help on a card in
+    """"Need help in the Cockpit on 30/10/2026 17:20 by JM" in every language — a person pressed Need help on a card in
     the VESTA Kiosk: the owner is asked to act (owner, 2026-10-30). No full stop: the desk's sentence goes on."""
     at = when(iso, zone)
     return _every(lambda lang: SW.cockpit("help", at, by, lang))

@@ -434,7 +434,7 @@ def _alert_rows(c: Ctx) -> list[dict]:
         outcome = words.get(state, state)
         reply = Problems.reply_said(i)   # a close worded from what was kept of it ("Done in VESTA (Owner)")
         # ⚠️ A REPLY THAT SAYS THE OUTCOME IS THE OUTCOME (architecture review, 2026-10-30 evening: "Done (Closed in the
-        # Cockpit)", "Done (Done in the Cockpit)"): a person's Done names its place itself ("Done on Telegram (JM)")
+        # Cockpit)", "Done (Done in the Cockpit)"): a person's Done names its place itself ("Done on Telegram by JM")
         if reply and reply.lower().startswith(outcome.lower()):
             outcome = reply
         elif reply and reply.lower() not in outcome.lower():

@@ -7,7 +7,9 @@ import asyncio
 
 from helpers import make_agent
 from vesta_shared import message_layout as F
-from vesta_shared.messaging import tg_len
+from vesta_shared.message_format import shared_with
+from vesta_shared.status_words import with_recipients
+from vesta_shared.messaging import Headed, tg_len
 from vesta_agent.roster import Roster
 
 OWNER, FM = 111, 222
@@ -23,37 +25,37 @@ def test_a_report_is_written_in_the_owners_shape():
 
 
 def test_its_parts_are_read_back_from_the_text_as_sent():
-    text = F.fill_to(DAILY, "FM")
+    text = F.fill_to(DAILY)
     got = [(k, text[a:b]) for k, a, b in F.parts(text)]
     # owner, 2026-10-13: ONE quote block per section — its items together
-    # owner, 2026-12-08: whom it is to is said in its title line, no "To:" line under it
-    assert got == [("title", "Villa Example, daily report on 11/10/2026, FM"),
+    # owner, 2027-01-02: its title alone, no role in it and no "To:" line under it
+    assert got == [("title", "Villa Example, daily report on 11/10/2026"),
                    ("label", "New since yesterday:"), ("item", "- P3 Onsen pump used 0.12 kWh/day (-76%)."),
                    ("label", "Still open:"),
                    ("item", "- Incident #5 · ⚠️ House Pump Power has not run.\n- P2 Motion1 battery at 7%: replace now.")]
     # items an AI wrote apart are one block too
-    apart = text.replace("run.\n- P2", "run.\n\n- P2")
+    apart = Headed(text.replace("run.\n- P2", "run.\n\n- P2"))
     assert [k for k, _, _ in F.parts(apart)] == [k for k, _ in got]
     # an alert: its history and where it stands under "Status:" are ONE note — an older text written apart too
     alert = "#1-P2 (existing)\nTo: Owner\n🚪 Gate relay released\nWhat to do: check it.\nStatus:\n- Alert sent …\n\n⚙️ Still open"
     assert [(k, alert[a:b]) for k, a, b in F.parts(alert)][3:] == [("label", "Status:"),
                                                                    ("note", "- Alert sent …\n\n⚙️ Still open")]
-    # an alert as sent since 2026-12-08: its title says whom; its text ONE quote, its one bottom line a note
-    alert = "#1-P2, Owner (existing)\n🚪 Gate relay released\nWhat to do: check it.\n⚙️ Still open"
+    # an alert as sent since 2027-01-02: its title says where it stands; its text ONE quote, its one bottom line a note
+    alert = "#1-P2, Existing\n🚪 Gate relay released\nWhat to do: check it.\n⚙️ Still open"
     assert [(k, alert[a:b]) for k, a, b in F.parts(alert)] == [
-        ("title", "#1-P2, Owner (existing)"), ("item", "🚪 Gate relay released\nWhat to do: check it."),
+        ("title", "#1-P2, Existing"), ("item", "🚪 Gate relay released\nWhat to do: check it."),
         ("note", "⚙️ Still open")]
     # a villa message that is over, with no "#N-Pn": struck from its title to its bottom line (owner, 2026-12-31)
     visit = "🔔 Visitor at Parking Doorbell, Owner & FM (closed)\nSomeone is at the door.\n✅ Opened at 15:35:55 at the gate"
     assert [(k, visit[a:b]) for k, a, b in F.parts(visit, struck=True)] == [
         ("struck_title", "🔔 Visitor at Parking Doorbell, Owner & FM (closed)"), ("struck", "Someone is at the door."),
         ("struck_note", "✅ Opened at 15:35:55 at the gate")]
-    # an alert "(closed)" the same, every line of it; one only "(cleared)", still watched, has nothing struck
-    alert = "#1-P2, Owner (closed)\n🚪 Gate relay released\nWhat to do: check it.\n✅ Closed at 11:50"
+    # an alert "Closed" the same, every line of it; one only "Cleared", still watched, has nothing struck
+    alert = "#1-P2, Closed\n🚪 Gate relay released\nWhat to do: check it.\n✅ Closed at 11:50"
     struck = [e for e in F.telegram_entities(alert) if e["type"] == "strikethrough"]
     drawn = [alert.encode("utf-16-le")[2 * e["offset"]:2 * (e["offset"] + e["length"])].decode("utf-16-le") for e in struck]
     assert "\n".join(drawn) == alert
-    assert not [e for e in F.telegram_entities(alert.replace("(closed)", "(cleared)")) if e["type"] == "strikethrough"]
+    assert not [e for e in F.telegram_entities(alert.replace(", Closed", ", Cleared")) if e["type"] == "strikethrough"]
     # any other text: no parts, no style
     assert F.parts("For: JM\n-------\nWeekly report") == [] and F.parts("Done.") == [] and F.telegram_entities("x\ny") == []
     assert F.parts("Thanks, this is done.\nMore to come.") == []          # a sentence with a comma is no heading
@@ -63,8 +65,8 @@ def test_a_report_reaches_telegram_with_its_to_line_filled_and_no_other_heading(
     v = make_agent(tmp_path, {}, roster=Roster.of(owner=[(OWNER, "Jim")], fm=[(FM, "JM")]))
     asyncio.run(v.outcome.carry_out({"send": [{"to": "fm", "text": DAILY}]}, "reports"))
     (chat, text, _), = v.tg.sent
-    # owner, 2026-11-13: "To: FM", as every alert says it (audience: the short words, one form)
-    assert chat == FM and text == F.fill_to(DAILY, "FM") and "For:" not in text and "-------" not in text
+    # to the facility manager alone: no role at all, "To:" gone (owner, 2027-01-02)
+    assert chat == FM and text == F.fill_to(DAILY) and "FM" not in text and "For:" not in text and "-------" not in text
 
 
 # ---------------------------------------------------------------------- review 28
@@ -78,7 +80,7 @@ def test_a_long_report_goes_as_whole_messages_none_lost(tmp_path):
     asyncio.run(v.outcome.carry_out({"send": [{"to": "fm", "title": t, "text": body}]}, "reports"))
     texts = [m for c, m, _ in v.tg.sent]
     assert len(texts) >= 2 and all(len(m) <= 4096 for m in texts)
-    assert [m.split("\n")[0] for m in texts] == [f"Villa Example, daily report on 11/10/2026 ({i}/{len(texts)}), FM"
+    assert [m.split("\n")[0] for m in texts] == [f"Villa Example, daily report on 11/10/2026 ({i}/{len(texts)})"
                                                   for i in range(1, len(texts) + 1)]
     assert all("To:" not in m and F.telegram_entities(m) for m in texts)
     assert "Still open:\n- Incident #5" in texts[-1]
@@ -104,16 +106,21 @@ def test_a_message_written_from_its_parts_reads_back_to_the_same_parts():
     # whatever its stage, whom, or how many lines its text has
     for title, to, text, bottom, word in [
             ("🔔 Visitor at Parking Doorbell", "Owner & FM", "Someone is at the door.", "⚠️ New alert", None),
+            ("Daily report", "Owner & FM", "Nothing to report.", "", None),
             ("🔔 Visitor at Parking Doorbell", "FM", "Someone is at the door.\nNobody answered.",
              "✅ Opened at 15:35:55 at the gate", "closed"),
-            ("#9-P2", "Owner & FM (escalation)", "🚪 Gate relay released\nWhat to do: check it.", "⚙️ Still open",
+            ("#9-P2", "Owner & FM", "🚪 Gate relay released\nWhat to do: check it.", "✅ Done at 07:12 by JM.",
              "existing")]:
-        sent = F.framed(title, to, text, bottom, word)
-        assert F.read_back(sent) == (F.title_with(title, word), to, text.split("\n"), [bottom]), sent
+        both = to == "Owner & FM"                      # one role's message names none (message_format.shared_with)
+        last = with_recipients(bottom, shared_with(to), "en")
+        sent = F.framed(title, to, text, last, word)
+        assert ("(Owner and FM)" in sent or "Recipients: Owner and FM" in sent) == both and "FM" not in sent.split("\n")[0]
+        assert F.read_back(sent) == (F.title_with(title, word), to if both else "", text.split("\n"),
+                                     [bottom] if bottom else []), sent
     # one state, last, whoever was escalated to (owner, 2026-12-31)
     assert [F.head_line("#9-P2", "Owner (escalation) & FM", w) for w in ("existing", "watch", "closed")] == \
-        ["#9-P2, Owner & FM (escalation)", "#9-P2, Owner & FM (cleared)", "#9-P2, Owner & FM (closed)"]
-    # …and one sent before says its two: still an alert's title, its state the last
+        ["#9-P2, Escalation", "#9-P2, Cleared", "#9-P2, Closed"]
+    # …and one sent before says whom and its two: still an alert's title, its state the last
     assert F.INCIDENT_TITLE.fullmatch("#9-P2, Owner (escalation) (watch)")
     assert F.split_head("#9-P2, Owner (escalation) (watch)") == ("#9-P2", "Owner (escalation)", "watch")
     # a message sent before 2026-12-08 ("To:" under its title, "Status:" above its lines) reads as the same parts

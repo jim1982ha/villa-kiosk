@@ -146,12 +146,12 @@ def test_telegram_the_cockpit_and_the_title_say_one_watch_whatever_reopen_hours(
     close = T0 + timedelta(minutes=5)
     length = max(watch, timedelta(minutes=wait))
     assert [s["status"] for s in done["send"] if s["stage"] == "closed"] == [
-        f"Done on {{time}} (JM), VESTA will monitor it for {desk.lasting(wait * 60)}."]
+        f"Done on {{time}} by JM, VESTA will monitor it for {desk.lasting(wait * 60)}."]
     assert seen(store, iid, close + timedelta(minutes=1)) == (close + length, (close + length).isoformat(), True)
     lock = TimelineVilla(**{"lock.example_door": ("locked", close)})
     read = desk.tick(store, close + timedelta(minutes=wait, seconds=1), params, client=lock)
     assert [s["status"] for s in read["send"] if s["stage"] == "closed"] == [
-        f"Done (JM). Checked after {desk.lasting(wait * 60)}: right." + (f" Watch {said}." if hours else "")]
+        f"Done by JM. Checked after {desk.lasting(wait * 60)}: right." + (f" Watch {said}." if hours else "")]
 
     # a Done on an alert the desk cannot read again: watched for reopen_hours, and with 0 not at all
     store = Store(str(tmp_path / f"n{hours}.sqlite"))
@@ -159,7 +159,7 @@ def test_telegram_the_cockpit_and_the_title_say_one_watch_whatever_reopen_hours(
     done = desk.reply(store, iid, "done", "fm", T0 + timedelta(minutes=5), params, name="JM")
     close = T0 + timedelta(minutes=5)
     assert [s["status"] for s in done["send"] if s["stage"] == "closed"] == [
-        "Done on {time} (JM)." + (f" Watch {said}." if hours else "")]
+        "Done on {time} by JM." + (f" Watch {said}." if hours else "")]
     assert seen(store, iid, close + timedelta(minutes=1)) == ((close + watch, (close + watch).isoformat(), True)
                                                               if hours else (None, None, False))
 

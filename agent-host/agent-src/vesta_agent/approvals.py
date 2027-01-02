@@ -140,11 +140,15 @@ class Approvals:
         ⚠️ THE ALERTS' MECHANISM, NOT A SECOND ONE (owner, 2026-10-10): its copies are kept and settled as an incident's
         are (incident_thread.py), under the heading every message of the agent's carries — in the asking chat too."""
         n = 0
+        # whom it is shared with, when either role may approve it (the tablet's requests go to both roles' chats): its
+        # last line names them (message_format.shared_with)
+        lists = self.policy().roster
+        whom = {msg.to} if msg.to else {r for r in ("owner", "fm") if set(msg.chats) & set(lists.chats_for(r))}
         for chat in msg.chats:
             # ⚠️ OWED IS ON ITS WAY (review of item 1, 2026-12-14): a copy Telegram did not take for now is sent at the
             # next housekeeping (IncidentThread.received) — ended "undelivered" here, it arrived later with buttons that
             # answered "Never delivered." It waits as any request; its expiry settles a copy still owed (never sent)
-            if await self.post(chat, msg.text, status=msg.status, lead=head, roles={msg.to} if msg.to else (), title=TITLE,
+            if await self.post(chat, msg.text, status=msg.status, lead=head, roles={msg.to} if msg.to else (), also=whom, title=TITLE,
                                keyboard=msg.keyboard, thread=approval_thread(msg.approval_id), origin=origin) \
                     or self.thread.received(approval_thread(msg.approval_id), chat):
                 n += 1

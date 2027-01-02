@@ -19,7 +19,8 @@ TERMS = W.terms(10, 4)                     # back within 4h reopens it; a person
 
 
 def event(phase="opened", run=1, **extra) -> dict:
-    return {"phase": phase, "rule_id": RULE, "entity_id": DOOR, "ha_incident": f"{RULE}-{run}", **extra}
+    return {"phase": phase, "rule_id": RULE, "entity_id": DOOR, "ha_incident": f"{RULE}-{run}",
+            "all_clear": True, **extra}
 
 
 def opened(store: Store) -> int:
@@ -95,7 +96,7 @@ def test_nothing_new_or_back_opens_while_the_desk_opens_none(tmp_path):
 def test_a_repeat_after_not_a_problem_is_recorded_only(tmp_path):
     store = store_of(tmp_path)
     iid = opened(store)
-    W.close(store, iid, Incident.DONE, at(5).isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram (JM)")
+    W.close(store, iid, Incident.DONE, at(5).isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram by JM")
     h = W.hear(store, event(run=2), at(20 * 60), opens=lambda: False)
     assert (h.verdict, h.incident["id"]) == (W.LASTING, iid)
     inc = store.incident(iid)
@@ -108,7 +109,7 @@ def test_not_a_problem_ends_when_the_problem_gets_worse(tmp_path):
     # 2027-01-01: a mains overload closed "Not a problem" as a P2 rose to a P1 in the same run: the card stayed closed
     store = store_of(tmp_path)
     iid = opened(store)                                               # a P2
-    W.close(store, iid, Incident.DONE, at(5).isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram (JM)")
+    W.close(store, iid, Incident.DONE, at(5).isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram by JM")
     for same_or_lower in ("P2", "P3", None):
         assert W.hear(store, event(), at(10), sev=same_or_lower).verdict == W.LASTING
     assert W.hear(store, event(), at(15), opens=lambda: False, sev="P1").verdict == W.HELD_OFF   # maintenance mode
@@ -143,7 +144,7 @@ def test_a_rule_giving_up_still_there_leaves_its_alert_to_the_desk(tmp_path):
 def test_the_villas_all_clear_after_not_a_problem_is_said_on_it_and_ends_it(tmp_path):
     store = store_of(tmp_path)
     iid = opened(store)
-    W.close(store, iid, Incident.DONE, at(5).isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram (JM)")
+    W.close(store, iid, Incident.DONE, at(5).isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram by JM")
     h = W.hear(store, event("resolved", run=2), at(120))             # Home Assistant restarted: another run says it
     assert (h.verdict, h.incident["id"], h.lasted["id"]) == (W.CLEARED_LATE, iid, iid)
     assert Notes.LASTING not in notes_of(store.incident(iid))

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+import re
+
 from . import agreement, profiles
 from .close_kind import DONE, KINDS, Close
 
@@ -65,8 +67,34 @@ def role_words(to: str) -> list[str]:
     return [r.strip().removesuffix(WHY_ESCALATION.strip()).strip() for r in (to or "").split(AND.strip()) if r.strip()]
 
 
-#: The longest "To:" line any message can carry (every role): the room a skill keeps for it in a caption.
-TO_LONGEST = TO + audience(ROLES)
+def roles_named(to: str) -> set[str]:
+    """The roles a message's "To:" value names ("Owner (escalation) & FM" → {"owner", "fm"}), each by any of its words;
+    none for a value that names no role ("this chat", "digest")."""
+    names = {w.lower(): r for words in (ROLE_WORDS, ROLE_SHORT) for r, w in words.items()}
+    return {names[w.lower()] for w in role_words(to) if w.lower() in names}
+
+
+def shared_with(to: str, own=None) -> list[str]:
+    """The roles a message's last line names (status_words.with_recipients), in ROLES order: every role it is `to`, ONLY
+    when it is shared with another role than its chat's `own`; none else. Chat not known (`own` None: a villa message, a
+    copy recorded before 2027-01-02): when it is to several roles.
+
+    ⚠️ THE ONE RULE, EVERY MESSAGE KIND (owner, 2027-01-02: "simplify the header to NOT include the roles in it, and add
+    it inline in the footer"; for reports and approval requests "only when the message is also shared with another role
+    than the role of the channel it has been sent to"): the first line named the roles beside the state, and the same
+    chat read its own role on every message."""
+    roles = roles_named(to)
+    shared = bool(roles - set(own)) if own is not None else len(roles) > 1
+    return [r for r in ROLES if r in roles] if shared else []
+
+
+#: The last line of a message that has none of its own (a report) when it is shared: "Recipients: Owner and FM"
+#: (status_words writes each other language's), and what joins two roles in a sentence.
+RECIPIENTS = "Recipients: "
+AND_WORD = " and "
+#: The longest recipients' line any message can carry (every role, the longest language): the room a skill keeps for it in
+#: a caption. Its name is the "To:" line's it replaced: released skills import it.
+TO_LONGEST = "Destinataires: Propriétaire et FM"
 #: The title of a message about no incident whose sender gave it none (an AI's message sent without one; a heading
 #: "For: …" recorded before 0.12.175). Every message the agent sends on its own has a title: this is the last resort.
 UNTITLED = "Message from VESTA"
@@ -87,16 +115,25 @@ CLOSED_STAGES = ("watch", "closed")
 MARK_ICONS = {"help": "🆘", "unchecked": "☑️"}
 
 
-#: ⚠️ WHAT, WHEN, THEN WHO (owner, 2026-10-19: "✅ Done on 19/10/2026 02:10 (JM)"): every line saying a person's act —
-#: a press, an approval, a close or reopen in the Cockpit — reads "<what> on <when> (<who>)" (acted).
+#: ⚠️ WHAT, WHEN, THEN WHO: every line saying a person's act — a press, an approval, a close or reopen in the Cockpit —
+#: reads "<what> on <when> by <who>" (acted). ⚠️ "BY JM", NEVER "(JM)" (owner, 2027-01-02): brackets at the end of a
+#: line name its recipients now ("… by Jm (Owner and FM).").
+BY = " by {who}"
+
+
+def by(what: str, who: str = "") -> str:
+    """`what` and the person who did it: "Done on Telegram by JM"; `what` alone when nobody is named."""
+    return what + (BY.format(who=person(who, what)) if who else "")
+
+
 def acted(what: str, when: str, who: str = "") -> str:
-    """A person's act as every line says it: "Done on 19/10/2026 02:10 (JM)", "Done in the Cockpit on … (Fabien)" —
-    no full stop, a sentence may go on; no brackets when nobody is named.
+    """A person's act as every line says it: "Done on 19/10/2026 02:10 by JM", "Done in the Cockpit on … by Fabien" —
+    no full stop, a sentence may go on; `what` and `when` alone when nobody is named.
 
     ⚠️ THE ONE WRITER (architecture review, 2026-10-19): PRESSED, an approval's "Approved / Refused / Expired on …"
     (vesta_agent/approvals.STATES) and the desk's "Noted on …" each wrote the shape again by hand; a change of the
     owner's wording would have reached some of them."""
-    return f"{what} on {when}" + (f" ({person(who, what)})" if who else "")
+    return f"{what} on {when}" + (BY.format(who=person(who, what)) if who else "")
 
 
 #: What a person did in the VESTA Kiosk's Cockpit, as a line names it (vesta_shared.kiosk_words writes the line; each
@@ -129,7 +166,7 @@ ON_TELEGRAM, ON_TABLET, IN_COCKPIT = "telegram", "tablet", "cockpit"
 #: status_words.WORDS `in_app` says it in each other language.
 APP = "VESTA"
 IN_APP = f"in {APP}"
-#: Each place as a line names it after the button: "Need help in VESTA (JM)" (the Kiosk card's story too)
+#: Each place as a line names it after the button: "Need help in VESTA by JM" (the Kiosk card's story too)
 ON_PLACE = {ON_TELEGRAM: "on Telegram", ON_TABLET: IN_APP, IN_COCKPIT: "in the Cockpit"}
 #: How lines kept before said the app, in every language, each as said now (`said_now`), the longer first
 SAID_BEFORE = (("on the tablet", IN_APP), ("at the tablet", IN_APP), ("in the VESTA UI", IN_APP),
@@ -154,7 +191,7 @@ def in_app(role: str) -> str:
 def person(who: str, line: str = "", roles: dict | None = None, app: str = IN_APP, join: str = " ") -> str:
     """A name as `line` says it (kept ones as said now): a person in VESTA (`in_app`) by the role's word in the line's
     language (`roles`, `app`, `join`: status_words.person) and the app, the role alone where the line names the app
-    already ("Not a problem in VESTA (Owner)", never "… in VESTA (Owner in VESTA)"); anyone else as written."""
+    already ("Not a problem in VESTA by Owner", never "… in VESTA by Owner in VESTA"); anyone else as written."""
     who = said_now(who)
     role = next((r for r in (*ROLE_WORDS, "guest") if who == in_app(r)), None)
     if role is None:
@@ -169,8 +206,8 @@ DONE_IN = {ON_TELEGRAM: f"Done {ON_PLACE[ON_TELEGRAM]}", ON_TABLET: f"Done {ON_P
 LASTING_IN = {ON_TELEGRAM: f"Not a problem {ON_PLACE[ON_TELEGRAM]}", ON_TABLET: f"Not a problem {ON_PLACE[ON_TABLET]}",
               IN_COCKPIT: COCKPIT["lasting"]}
 #: A close with nothing done ("No action needed", the Kiosk's own words for it, faultConfirm.closedTold): only the
-#: Cockpit has the button. ⚠️ NOT A DONE (architecture review 24): the Kiosk's card said "No action needed on … (Owner)"
-#: and every chat "Done in the Cockpit on … (Owner)" for the same press.
+#: Cockpit has the button. ⚠️ NOT A DONE (architecture review 24): the Kiosk's card said "No action needed on … by Owner"
+#: and every chat "Done in the Cockpit on … by Owner" for the same press.
 NOTHING_IN = {IN_COCKPIT: COCKPIT["nothing"]}
 #: …and a take-on ("Open Ticket"), on the Cockpit's card or Telegram's button. ⚠️ WHERE IT WAS PRESSED (architecture
 #: review 28): Telegram's Open Ticket (owner, 2026-11-05) was told "Ticket opened in the Cockpit" in every chat.
@@ -182,12 +219,12 @@ CLOSE_IN = {"closed": (DONE_IN, "Done"), "lasting": (LASTING_IN, "Not a problem"
 
 
 def done_in(place: str, who: str | None = None, kind: Close = DONE) -> str:
-    """A person's close as the reports and the fault's close name it: "Done on Telegram (JM)", "Done in the Cockpit (JM)"
+    """A person's close as the reports and the fault's close name it: "Done on Telegram by JM", "Done in the Cockpit by JM"
     — no full stop; "Done" alone for a place not known. `kind`: what was pressed (close_kind): "Not a problem on
-    Telegram (JM)", "No action needed in the Cockpit (JM)"."""
+    Telegram by JM", "No action needed in the Cockpit by JM"."""
     table, alone = CLOSE_IN[kind.words]
     what = table.get(place, alone)
-    return f"{what} ({person(who, what)})" if who else what
+    return by(what, who)
 
 
 def close_fact(place: str, who: str | None = None, kind: Close = DONE) -> dict:
@@ -198,7 +235,7 @@ def close_fact(place: str, who: str | None = None, kind: Close = DONE) -> dict:
 
 
 def close_said(fact: dict) -> str:
-    """A close kept as what happened (`close_fact`), as it is said now (`done_in`): "Done in VESTA (Owner)"."""
+    """A close kept as what happened (`close_fact`), as it is said now (`done_in`): "Done in VESTA by Owner"."""
     kind = next((k for k in KINDS if k.name == fact.get("kind")), DONE)
     who = in_app(fact["role"]) if fact.get("role") else fact.get("who")
     return done_in(str(fact.get("place") or ""), who, kind)
@@ -214,9 +251,10 @@ def close_fact_of(words: str) -> dict | None:
         for place, what in table.items():
             if words == what:
                 return close_fact(place, None, kind)
-            if words.startswith(f"{what} (") and words.endswith(")"):
-                who = words[len(what) + 2:-1]
-                # a person in VESTA named by their role alone, the line naming the app already: "Done in VESTA (Owner)"
+            named = re.fullmatch(rf"{re.escape(what)}(?: \((.+)\)|{re.escape(BY).replace(re.escape('{who}'), '(.+)')})", words)
+            if named:                                # "… (JM)" before 2027-01-02, "… by JM" since
+                who = named.group(1) or named.group(2)
+                # a person in VESTA named by their role alone, the line naming the app already: "Done in VESTA by Owner"
                 role = next((r for r, w in ROLE_WORDS.items() if who == w and IN_APP in what), None)
                 return close_fact(place, in_app(role) if role else who, kind)
     return None

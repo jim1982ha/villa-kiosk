@@ -1,13 +1,14 @@
 """A message kept as its parts (head, lead, body, its bottom line), drawn as the text Telegram shows, and how it
 changes; the text itself is laid out by vesta_shared.message_layout, the one layout.
 
-    #18-P2, Owner & FM (existing)              ← head: ONE line — its title (the incident, or what it is: "Approval
-                                                  request"), whom it is to, its stage (message_layout.head_line); the
+    #18-P2, Existing                           ← head: ONE line — its title (the incident, or what it is: "Approval
+                                                  request") and its stage, no role (message_layout.head_line); the
                                                   incident's story is kept once, apart (notice.Notices)
     Intrusion suspected: 2 sensors in 5 min    ← lead: why it is asked (kept when the body changes)
     Turn on Siren?                             ← body: the alert, the action — or what became of it
-    ⚠️ Waiting for approval by the owner       ← its ONE bottom line, where it stands: replaced by a press, an expiry,
-                                                  a clearing, the next step
+    ⚠️ New alert (Owner and FM)                ← its ONE bottom line, where it stands: replaced by a press, an expiry,
+                                                  a clearing, the next step; whom it is shared with in brackets, only when
+                                                  that is another role than its chat's (`shared`; owner, 2027-01-02)
 
 ⚠️ ONE LINE, THE LATEST, NO "Status:" (owner, 2026-12-07: "instead of pilling up the status messages one by one, remove
 this and always replace the Status section with the latest status, so only 1 line always appear … And remove the
@@ -31,10 +32,11 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from vesta_shared.message_format import CLOSED_STAGES, MARK_ICONS, STAGE_ICONS, TO, UNTITLED
-from vesta_shared.message_layout import INCIDENT_TITLE, STATUS_BREAK, framed, parts as shape_parts, stage_said, status_head, title_with
+from vesta_shared.message_format import CLOSED_STAGES, MARK_ICONS, STAGE_ICONS, TO, UNTITLED, shared_with
+from vesta_shared.message_layout import (INCIDENT_TITLE, STATUS_BREAK, framed, incident_stage, parts as shape_parts, read_back,
+                                         split_head, status_head, title_with, with_bottom)
 from vesta_shared import status_words
-from vesta_shared.messaging import split_message, telegram_message_chars, tg_len
+from vesta_shared.messaging import Headed, like, split_message, telegram_message_chars, tg_len
 from vesta_shared.timeutil import first_moment, moment_label
 
 from . import status_story
@@ -47,7 +49,7 @@ def fit(text: str, limit: int | None = None) -> str:
     if tg_len(text) <= limit:
         return text
     head = split_message(text, limit - 2)[0]
-    return head.rstrip() + "\n…"
+    return like(text, head.rstrip() + "\n…")
 
 
 #: The line a message recorded before 0.12.142 was cut at (its heading, its alert, its status): read by `legacy` only.
@@ -64,10 +66,11 @@ def fill_time(text: str | None, now: datetime, zone: str) -> str:
     return (text or "").replace("{time}", moment_label(now, zone))
 
 def head(title: str, to: str = "", word: str | None = None, lang: str | None = None, day: str | None = None,
-         until: str | None = None) -> dict:
+         until: str | None = None, own=None) -> dict:
     """A message's heading as facts, never as text: its `title` ("#9-P2", "Approval request"), who it is for (`to`,
-    the "To:" line's words), for an incident, its title's `word` ("new", "existing", "closed": the title reads "#9-P2
-    (existing)") and the language its chat reads (`lang`, a code; none: English) — its bottom line is drawn in it
+    its roles as message_format.audience_why writes them) and the roles of the chat it is in (`own`; None: not known) —
+    its last line names the first when they are more than the second (message_format.shared_with) —, for an incident, its
+    title's `word` ("new", "existing", "closed": the title reads "#9-P2, Existing") and the language its chat reads (`lang`, a code; none: English) — its bottom line is drawn in it
     (status_words; owner, 2026-10-23); `day`: an incident's own day (ISO, the day its card's strip shows), its Status
     moments written by it when drawn (`status_shown`). `until`: an open visit's moment it closes if nothing more is
     seen, as a moment is written ("07/11/2026 06:40"): its bottom line says it (stage_line).
@@ -81,9 +84,10 @@ def head(title: str, to: str = "", word: str | None = None, lang: str | None = N
 
     ⚠️ FACTS UNTIL DRAWN (architecture review, 2026-10-17): the heading was written as text, then read back — its stage
     word by a pattern, its title rewritten by another, its "To:" and history by splitting lines — so a wording change
-    could quietly drop a card's ✅ or its "(closed)". Only a record stored before 0.12.230 is read from text (`head_of`)."""
+    could quietly drop a card's ✅ or its "Closed". Only a record stored before 0.12.230 is read from text (`head_of`)."""
     h = {"title": (title or "").strip(), "to": (to or "").strip(), "word": word or None,
-         **({"day": str(day)} if day else {}), **({"until": str(until)} if until else {})}
+         **({"day": str(day)} if day else {}), **({"until": str(until)} if until else {}),
+         **({"own": sorted(own)} if own is not None else {})}
     # English is said by no key: a heading recorded before (and every English one) stays exactly as it was
     return {**h, "lang": lang} if lang and status_words.lang_of(lang) != "en" else h
 
@@ -97,7 +101,7 @@ def head_of(h) -> dict | None:
     the day its moments were written by (`status_shown` read it there): an open alert's copy reads the same."""
     if isinstance(h, dict):
         day = h.get("day") or _day_of(h.get("story") or h.get("history"))
-        return head(h.get("title") or "", h.get("to") or "", h.get("word"), h.get("lang"), day, h.get("until"))
+        return head(h.get("title") or "", h.get("to") or "", h.get("word"), h.get("lang"), day, h.get("until"), h.get("own"))
     lines = [x for x in (h or "").strip().split("\n") if x]
     if not lines:
         return None
@@ -106,7 +110,8 @@ def head_of(h) -> dict | None:
     title, to, history = lines[0], (lines[1] if len(lines) > 1 else TO), lines[2:]
     to = to[len(TO):] if to.startswith(TO) else to.removeprefix(TO.strip()).strip()
     m = INCIDENT_TITLE.fullmatch(title)
-    return head(title[:-len(f" ({m.group(1)})")] if m and m.group(1) else title, to, stage_said(m.group(1)) if m else None,
+    said = m and (f", {m.group(1)}" if m.group(1) else f" ({m.group(2)})" if m.group(2) else "")
+    return head(title.removesuffix(said) if said else title, to, incident_stage(title) if said else None,
                 day=_day_of(history) if m else None)
 
 
@@ -120,7 +125,7 @@ def _day_of(lines) -> str | None:
 
 
 def title_line(h: dict) -> str:
-    """A heading's first line: "#9-P2 (existing)", "Approval request"."""
+    """A heading's first line: "#9-P2, Existing", "Approval request"."""
     return title_with(h["title"], h.get("word"))
 
 
@@ -165,7 +170,7 @@ def _first_day(lines) -> date | None:
 
 #: An incident message's stage, as its title says it, shown again at the head of its bottom line (owner, 2026-10-11:
 #: "clearly see if this message is a new alert, a follow-up, or a closure — no more follow-up expected"). Taken from the
-#: title's word (notice.Notices), never decided twice: a copy retitled "(closed)" shows ✅ at once. STAGE_ICONS,
+#: title's word (notice.Notices), never decided twice: a copy retitled "Closed" shows ✅ at once. STAGE_ICONS,
 #: STAGE_WORDS and MARK_ICONS (a person pressed Need help; closed, but VESTA could not check it) live in
 #: vesta_shared.message_format, the one place of the messages' words.
 def stage_line(h, status: str, mark: str | None = None) -> str:
@@ -204,21 +209,44 @@ def body_shown(p: dict, h: dict | None) -> str:
 def bottom(p: dict, h: dict | None = None) -> str:
     """A message's ONE bottom line, as every copy's Telegram message shows it (owner, 2026-12-07): where it stands
     (stage_line). A problem closed "Not a problem" and still there says so on it (closed_already.ClosedAlready: "✅ Not a
-    problem on … (Owner). Still there on …"), its repeats a line of the incident's story the tablet tells.
+    problem on … by Owner. Still there on …"), its repeats a line of the incident's story the tablet tells.
 
-    ⚠️ NO "(to: FM)" UNDER A TITLE THAT SAYS IT (owner, 2026-12-31, #398: "irrelevant and redundant"): an alert's title
-    names whom its copy is to. The tablet's card keeps it: it lists every step, each to its own (kiosk_messages)."""
+    ⚠️ NO "(to: FM)" IN THE CHAT IT IS TO (owner, 2026-12-31, #398: "irrelevant and redundant"): whom a copy is shared
+    with is added by `render`, when it is (`shared`). The tablet's card keeps it: it lists every step, each to its own
+    (kiosk_messages)."""
     h = head_of(p.get("head")) if h is None else h
     line = status_shown(h, [stage_line(h, (p.get("status") or "").strip(), p.get("mark"))])[0]
-    return status_words.without_whom(line) if h and h.get("word") and h.get("to") else line
+    return status_words.without_whom(line) if h and h.get("word") else line
+
+
+def shared(h: dict | None) -> list[str]:
+    """The roles a copy's last line names, by its heading (message_format.shared_with): none when it is its chat's alone."""
+    return shared_with(h.get("to") or "", h.get("own")) if h else []
+
+
+def _onto(text: Headed, status: str, limit: int) -> str:
+    """A message already written whole, in the shape (its title is its first line, no heading kept apart), with `status`
+    as its new last line: still in the shape, its recipients going on to the last line.
+
+    ⚠️ THE ONE RULE FOR A WHOLE TEXT DRAWN AGAIN (review, 2027-01-02): a skill's text sent as it is, a report under which a
+    button is pressed (press.from_telegram knows it by its bold title). Laid out as an answer, it lost its bold title and
+    its quotes; whoever gives `render` a Headed text gets one back."""
+    text = like(text, text.strip())
+    if not status:
+        return fit(text, limit)
+    above, _, last = text.rpartition("\n")
+    if text.foot and above:
+        bare, status = status_words.moved_recipients(last, status)
+        text = Headed(above + (f"\n{bare}" if bare else ""))
+    return Headed(with_bottom(fit(text, max(limit - tg_len(status) - 1, 20)), status), True)
 
 
 def render(p: dict, limit: int | None = None) -> str:
     """The text Telegram shows, in ONE message of `limit` characters (4,096; a photo's or a file's caption 1,024 — the
-    message's own `limit` when it recorded one): the title and "To: …", the lead and body, then its one bottom line
-    (`bottom`, message_layout.framed). Without a heading (an answer to the person who asked): the text, an empty
-    line — no quote sets the line apart there — then its bottom line. The bottom line and the title are kept whole; the
-    middle is shortened when room is short (architecture review 15, 20).
+    message's own `limit` when it recorded one): the title, the lead and body, then its one bottom line with whom it is
+    shared with (`bottom`, `shared`, message_layout.framed). A whole text in the shape keeps it (`_onto`). Without a
+    heading (an answer to the person who asked): the text, an empty line — no quote sets the line apart there — then its
+    bottom line. The bottom line and the title are kept whole; the middle is shortened when room is short (architecture review 15, 20).
 
     ⚠️ NEVER A NEGATIVE ROOM (architecture review 20): a heading and a status longer than the limit asked fit() for a
     negative size, which never returns — the agent would have stopped answering."""
@@ -227,10 +255,14 @@ def render(p: dict, limit: int | None = None) -> str:
     status = " ".join(x.strip() for x in fit(bottom(p, h), max(limit // 4, 40)).split("\n") if x.strip())
     middle = "\n".join(x.strip() for x in (p.get("lead"), body_shown(p, h)) if x and x.strip())
     if not h:
+        whole = body_shown(p, h)
+        if isinstance(whole, Headed) and not (p.get("lead") or "").strip():
+            return _onto(whole, status, limit)
         tail = f"\n\n{status}" if status else ""
         return fit(middle, max(limit - tg_len(tail), 20)) + tail if middle else status
 
-    # its first line says whom it is to: "#287-P1, Owner & FM (closed)", "Approval request, Owner" (message_layout.framed)
+    status = status_words.with_recipients(status, shared(h), h.get("lang") or "en")
+
     def card(mid: str) -> str:
         return framed(h["title"], h["to"], mid, status, h.get("word"))
     room = max(limit - tg_len(card("")) - 1, 20)
@@ -270,9 +302,12 @@ def legacy(text: str) -> dict:
     """The parts of a message recorded as text only: in the one shape (its title and "To:" its head, its last "Status:"
     block its status), or cut at "-------" lines (before 0.12.142: its head when it starts with "For: ", its status when
     it has three parts). Read once, when that message changes; never for a message sent since."""
-    text = (text or "").rstrip()
+    text = like(text, (text or "").rstrip())
     if shape_parts(text):
         title, _, rest = text.partition("\n")
+        if not rest.startswith(TO.strip()):              # its title alone (2027-01-02), or saying whom (2026-12-08)
+            title, whom, body, status = read_back(text)
+            return parts(body="\n".join(body), status="\n".join(status), head=f"{title}\n{TO}{whom}")
         to, _, rest = rest.partition("\n")
         probe = STATUS_BREAK + rest
         at = probe.rfind(status_head())
@@ -285,6 +320,16 @@ def legacy(text: str) -> dict:
     head = pieces.pop(0) if len(pieces) > 1 and pieces[0].startswith(OLD_FOR) else ""
     status = pieces.pop() if len(pieces) > 1 else ""
     return parts(body=OLD_RULE.join(pieces), status=status, head=head)
+
+
+def text_of(record: dict) -> str:
+    """A thread record's text, to show as it is again: known as a message in the shape (Headed), which a store keeps as
+    plain text. One whose first line says it itself is as kept; any other is drawn again from its parts."""
+    text, p = record.get("text") or "", record.get("parts")
+    first = text.split("\n", 1)[0]
+    if INCIDENT_TITLE.fullmatch(first) or split_head(first) or not isinstance(p, dict) or not p.get("head"):
+        return text
+    return render(p)
 
 
 def of(record: dict) -> dict:

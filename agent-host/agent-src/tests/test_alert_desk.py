@@ -27,7 +27,8 @@ def event(blueprint="critical_condition", phase="opened", rule="automation.criti
           started=1790000000, entities=("lock.front_door",), label="Front door left unlocked", **extra):
     return {"blueprint": blueprint, "rule_id": rule, "incident_id": f"{rule}-{started}", "phase": phase,
             "severity": "critical", "label": label, "entities": list(entities),
-            "summary": f"{label}\nFront door is unlocked", "timestamp": T0.isoformat(), **extra}
+            "summary": f"{label}\nFront door is unlocked", "timestamp": T0.isoformat(),
+            **({"all_clear": True} if blueprint == "critical_condition" and phase == "opened" else {}), **extra}
 
 
 def english(settle) -> list[dict]:
@@ -150,7 +151,7 @@ def test_a_press_settles_the_alerts_buttons_by_its_option_and_names_its_label(st
     # architecture review, 2026-10-13: the desk is given the option pressed, never the label to read back
     iid = desk.intake(store, event(), T0, occupancy_reader=lambda: "occupied")["incident_id"]
     res = desk.reply(store, iid, "done", "fm", T0 + timedelta(minutes=5), name="Fabien")
-    assert english(res["settle"]) == [{"incident_id": iid, "note": "Done on {time} (Fabien). Watch 4h."}]
+    assert english(res["settle"]) == [{"incident_id": iid, "note": "Done on {time} by Fabien. Watch 4h."}]
     assert desk.BUTTONS["need_help"]["mark"] == "help"
     other = desk.intake(store, event(rule="automation.other", entities=("lock.other",)), T0,
                         occupancy_reader=lambda: "occupied")["incident_id"]
@@ -563,7 +564,7 @@ def test_after_done_the_desk_reads_the_device_once_and_reopens_what_is_still_bad
     res = _done(store, villa, iid, 20)
     assert res["not_quiet"] == [iid] and store.incident(iid)["closed_at"] is None
     (fm,) = [s for s in res["send"] if s["to"] == "fm"]
-    assert fm["status"] == "Done (FM), but front_door still reads unlocked: still open. VESTA keeps watching it." and fm["keyboard"]
+    assert fm["status"] == "Done by FM, but front_door still reads unlocked: still open. VESTA keeps watching it." and fm["keyboard"]
     task = store.last_task(f"incident:{iid}")                                  # its own fault, open again
     assert moved(res) and task["status"] == "open" and task["reopen_note"] == "Still there after the close."
     assert not _tick(store, villa, 60).get("not_quiet")                         # read once
@@ -681,7 +682,7 @@ def test_a_closed_alert_says_how_long_it_stays_on_watch_from_the_villas_reopen_h
     desk.reply(store, iid, "done", "fm", T0 + timedelta(minutes=5), params)
     villa.now = T0 + timedelta(minutes=20)
     done = [s for s in desk.tick(store, villa.now, params, client=villa)["send"] if s["stage"] == "closed"]
-    assert done and done[0]["status"] == "Done (FM). Checked after 10min: right." + says
+    assert done and done[0]["status"] == "Done by FM. Checked after 10min: right." + says
     # a Done on an alert the desk cannot read again: closed at once, its watch said there (review J, 0.12.341)
     store = Store(str(tmp_path / f"n{hours}.sqlite"))
     iid = desk.intake(store, event(blueprint="critical_schedule", rule="automation.pump_watchdog",
@@ -690,7 +691,7 @@ def test_a_closed_alert_says_how_long_it_stays_on_watch_from_the_villas_reopen_h
     assert not desk.judged(store.incident(iid))
     now = [s for s in desk.reply(store, iid, "done", "fm", T0 + timedelta(minutes=5), params, name="JM")["send"]
            if s["stage"] == "closed"]
-    assert now and now[0]["status"] == "Done on {time} (JM)." + says
+    assert now and now[0]["status"] == "Done on {time} by JM." + says
 
 
 def test_a_claim_that_cannot_be_told_keeps_the_alert_open_and_says_so_once(store):
@@ -706,7 +707,7 @@ def test_a_done_on_an_alert_whose_claim_still_holds_reopens_it(store):
     desk.reply(store, iid, "done", "fm", T0 + timedelta(minutes=5), name="Wayan")
     res = _tick(store, Claims([(T0, "true")]), 20)
     assert res["not_quiet"] == [iid] and not store.incident(iid)["closed_at"]
-    assert "Done (Wayan), but it is still reported: still open. VESTA keeps watching it." in \
+    assert "Done by Wayan, but it is still reported: still open. VESTA keeps watching it." in \
         [m["status"] for m in res["send"]]
 
 
@@ -946,7 +947,7 @@ def test_the_chase_roles_are_said_as_set_never_as_written_in_the_desk(store, mon
     out = desk.reply(store, iid2, "need_help", "owner", T0 + timedelta(minutes=5))
     assert any(m["status"].endswith(": FM is asked to act.") for m in out["send"]), out["send"]
     assert desk.reply(store, iid2, "other", "owner", T0 + timedelta(minutes=6), name=None)["send"][0]["status"] \
-        .startswith("Noted on {time} (Owner)")
+        .startswith("Noted on {time} by Owner")
 
 
 def test_a_rule_restating_itself_changes_how_its_open_alert_is_judged_and_sends_nothing(store):

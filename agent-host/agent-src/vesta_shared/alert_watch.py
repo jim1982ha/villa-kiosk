@@ -100,6 +100,27 @@ def all_clear(ev: dict) -> bool:
     return ev.get("phase") == "resolved" or str(ev.get("still_true")).lower() == "false"
 
 
+def has_all_clear(ev: dict) -> bool:
+    """Does the automation of alert `ev` say itself when the problem is over? Its event says so (`all_clear`); one from
+    a blueprint saved before that field names how it watches (`mode`), which only those that say it is over do."""
+    said = ev.get("all_clear")
+    return str(said).lower() == "true" if said is not None else bool(ev.get("mode"))
+
+
+def same_occurrence(ev: dict) -> bool:
+    """Is alert `ev`, its last one closed "Not a problem", that same occurrence said again: its automation says when it
+    is over and has not, or it only started again and sent nothing (`sent: false`)? Otherwise it is a check or an event
+    of its own.
+
+    ⚠️ THE NEXT CHECK REPORTS IT AGAIN (owner, 2027-01-02: "if i click `not a problem` for a device that have no clear
+    status to send, then it make sense that the next check (ie: the next schedule) is still reporting it"): the
+    desk's own look renewed the hold for as long as the problem was there, so a daily check was never told again.
+    ⚠️ A RESTART IS NEVER THE ONE BEFORE (owner, 2027-01-02, #373): "The villa's system restarted" answered "Not a
+    problem" at 03:04; restarted again at 11:15, the villa's message was taken out of the facility manager's chat as a
+    repeat of it, and nobody there knew."""
+    return has_all_clear(ev) or ev.get("sent") is False
+
+
 #: What `standing` answers — the open incident of this alert: carry on (an all-clear closes it)
 OPEN = "open"
 #: …closed "Not a problem" while it lasts, and it still lasts: recorded, nothing more (lasted_again)
@@ -169,22 +190,20 @@ def higher(sev: str | None, was: str | None) -> bool:
     return sev in PRIORITIES and was in PRIORITIES and PRIORITIES.index(sev) < PRIORITIES.index(was)
 
 
-def standing(store: Store, ev: dict, now: datetime, sev: str | None = None, news: bool = False) -> Standing:
+def standing(store: Store, ev: dict, now: datetime, sev: str | None = None) -> Standing:
     """Where event `ev` (the desk's normalised event: its phase, rule, device, permanent number, run) stands at `now`.
     Reads only — `file` brings the incident found under the alert's names up to date.
 
     An alert (opened): OPEN — its incident open under either name; LASTING — closed "Not a problem" and its problem
-    lasts (`lasting`), inside its watch or after it, RISEN when its priority is now higher; BACK — closed and watched still; NEW.
+    lasts (`lasting`), inside its watch or after it, said again (`same_occurrence`), RISEN when its priority is now
+    higher; BACK — closed and watched still; NEW.
     An end (resolved, abandoned): OPEN — its run's open incident, else its alert's, else (an all-clear) its rule's open
     one whose devices it all names (`_covered`); LATE — its run closed within
     late_close_days; NEW. Either way `ends` is the alert closed "Not a problem" whose problem this all-clear ends.
+    A NEW alert's `ends` is the one closed "Not a problem" it takes over from: a check or an event of its own.
     Any other phase (restated) reads only OPEN. `sev`: the alert's priority now; higher than the one closed "Not a
-    problem", it is RISEN. `news`: an alert of a kind whose every alert is an event of its own (rules.yaml `blinks:
-    false`): never LASTING.
+    problem", it is RISEN.
 
-    ⚠️ A RESTART IS NEVER THE ONE BEFORE (owner, 2027-01-02, #373): "The villa's system restarted" answered "Not a
-    problem" at 03:04; restarted again at 11:15, the villa's message was taken out of the facility manager's chat as a
-    repeat of it, and nobody there knew.
     ⚠️ NOT A PROBLEM IS NOT BACK (owner, 2026-11-20, #201): the door left unlocked on purpose, its rule repeating every
     30 minutes, reopened "Back" at each repeat after the press, its reminders and escalation started again.
     ⚠️ ...BUT THE ANSWER WAS FOR ITS PRIORITY (review, 2027-01-01): a mains overload closed "Not a problem" as a P2 went
@@ -208,7 +227,9 @@ def standing(store: Store, ev: dict, now: datetime, sev: str | None = None, news
     if ev.get("phase", "opened") != "opened":
         return Standing(NEW)
     accepted = _accepted(store, names)
-    if accepted and not news and lasting(accepted, now):
+    if accepted and lasting(accepted, now):
+        if not same_occurrence(ev):
+            return Standing(NEW, ends=accepted)
         return Standing(RISEN if higher(sev, accepted.get("severity")) else LASTING, accepted,
                         _filed=next(k for k in names if store.incidents_of_key(k)))
     for key in names:
@@ -321,7 +342,7 @@ def close(store: Store, iid: int, state: str, now_iso: str, *, by: Close | None 
     """THE close of an alert (Problems.close_incident, Problems.person_done): incident `iid` ends in `state` at
     `now_iso`, its other columns `fields`, and carries the watch that follows — or none. `by`: the kind of a person's
     close (close_kind), None for the desk's or the villa's: one that reads again (a Done, No action needed) is read
-    again after the desk's wait, `person` the words that read-again says ("Done (JM)"); one that holds (Not a problem)
+    again after the desk's wait, `person` the words that read-again says ("Done by JM"); one that holds (Not a problem)
     holds while the problem lasts (Notes.LASTING: `lasting`). `can_come_back`: False for an end that cannot come back
     as this number (its automation gone; the villa back online, whose next outage is a new alert) — no watch. `t`: the
     terms (the desk's); else those carried on it.
@@ -533,20 +554,18 @@ def _fields(ev: dict, names) -> dict:
     return {k: ev[k] for k in names if ev.get(k) is not None}
 
 
-def hear(store: Store, ev: dict, now: datetime, opens=None, blinks=None, sev: str | None = None,
-         news: bool = False) -> Heard:
+def hear(store: Store, ev: dict, now: datetime, opens=None, blinks=None, sev: str | None = None) -> Heard:
     """THE meaning of villa message `ev` (the desk's normalised event: an alert, an end — resolved, abandoned — or a
     restating) for its alert at `now`, its record already brought up to date — ONE place answers "a new alert, one
     back, one still lasting, one ending, one ending after a close", as `look` does for a look at its devices.
     `opens`: the desk's gate for a new alert (a call answering whether one opens now; None: always) — asked only for an
     alert new or back. `blinks`: the desk's answer to "does this repeat of open alert `inc` bring nothing new?" (a call
-    given the alert as it stood; None: every repeat counts). `sev`, `news`: as `standing`. The desk keeps every word, every send, the close and the
-    chase.
+    given the alert as it stood; None: every repeat counts). `sev`: as `standing`. The desk keeps every word, every send, the close and the chase.
 
     ⚠️ ONE ANSWER, FOUR ENTRANCES (architecture review 2026-12-13, item 5): the desk's intake, all-clear, giving up and
     restating each asked `standing`, filed the incident and made their own sequence of record changes; the desk and
     this module changed together 11 times in a month."""
-    st = standing(store, ev, now, sev, news)
+    st = standing(store, ev, now, sev)
     phase = ev.get("phase", "opened")
     if phase in ENDS:
         if st.verdict == OPEN:
@@ -593,6 +612,8 @@ def hear(store: Store, ev: dict, now: datetime, opens=None, blinks=None, sev: st
     if st.verdict == BACK:
         inc = file(store, st, ev)
         return Heard(BACK, inc, came_back(store, inc["id"], ev, now.isoformat()))
+    if st.ends is not None:
+        lasted(store, st.ends)                  # its own alert carries the problem from now
     return Heard(NEW)
 
 
@@ -660,7 +681,7 @@ class Look:
     """What one look at alert `inc`'s devices did. `step`: what follows (above); `stage`: where its life stood when
     read (`stage`); `closes`: when an open alert closes if it stays so (Notes.CLOSES_AT as now written, None: nobody
     can say); `closes_moved`: that moment changed (its Cockpit card says it); `who`: a person's close read again, as it
-    said it ("Done (JM)", or the Cockpit's words)."""
+    said it ("Done by JM", or the Cockpit's words)."""
     step: str
     stage: str
     closes: str | None = None

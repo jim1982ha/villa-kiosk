@@ -244,7 +244,7 @@ def test_a_lock_opened_from_the_app_by_no_one_known_says_from_the_app(tmp_path, 
     wi = Visit(media=media)
     wi.add("lock", LOCK, "22:41:46", how="app:Jim")
     play(w, send(wi.event("opened")))
-    assert "- Outdoor entrance Lock opened from the app (Jim), 22:41" in lines(w, OWNER)
+    assert "- Outdoor entrance Lock opened from the app by Jim, 22:41" in lines(w, OWNER)
 
 
 # ---------------------------------------------------------------------------------------------- the tablet
@@ -608,7 +608,7 @@ def test_a_visit_the_villa_closed_while_vesta_was_away_is_one_closed_card_never_
     assert f"visit:{vi.id}" in card["takes"] and card.get("stage") == "closed", card
     hhmm = datetime.fromisoformat(at("10:04:00")).astimezone(__import__("zoneinfo").ZoneInfo(v.notices.tz)).strftime("%H:%M")
     assert card["status"][-1].startswith(last) and hhmm in card["status"][-1], card["status"]
-    assert where is None or "(Jm)" in card["status"][-1], card["status"]
+    assert where is None or "by Jm" in card["status"][-1], card["status"]
     assert any(ln.startswith("- Garden Door opened") for ln in card["status"]), ("its story as the record holds it",
                                                                                   card["status"])
     assert not any("monitoring" in ln for ln in card["status"]), card["status"]
@@ -646,7 +646,7 @@ def test_an_open_visit_whose_villa_record_says_it_ended_is_closed_at_the_next_ti
     if how == "answered":
         assert datetime.fromisoformat(got["closed_at"]) == datetime.fromisoformat(press["at"]), got
         (settle,) = res["settle"]
-        assert "Done" in str(settle) and "(Jm)" in str(settle), settle
+        assert "Done" in str(settle) and "by Jm" in str(settle), settle
 
 
 def test_a_visits_step_reaches_the_tablets_fault_before_telegrams_last_edit(tmp_path, kiosk, media):

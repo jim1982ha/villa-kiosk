@@ -278,6 +278,16 @@ Decisions of 2026-09-30 (owner):
   first words (`kiosk.OLD_TITLE_NOTE` reads the old "Now: …" only). A title a person wrote stays (`person_titled`); a
   reopening is the Kiosk's "Reopen fault" step (`held_tickets` reopened_at/by); `still_there` says a silent device
   cannot be checked. Every Kiosk step records the profile (`by`) and the typed name (`who`).
+- ⚠️ A MESSAGE'S FIRST AND LAST LINE (owner, 2027-01-02: "simplify the header to NOT include the roles in it, and add it
+  inline in the footer"), in force over every "To:" and "(closed)" said below. First line: the title alone; an alert's is
+  "#419-P1, New" (Existing, Escalation, Cleared, Closed: `message_layout.head_line`, `SHOWN_WORD`), a villa message that is
+  over "…, Closed". Whom a message is shared with: on its last line, before its full stop, "New alert (Owner and FM)", and
+  ONLY when it is shared with another role than its chat's (`message_format.shared_with`, the one rule;
+  `status_words.with_recipients`, the one writer, every language; `split_recipients` reads it back); a message with no last
+  line gets "Recipients: Owner and FM". A heading carries its chat's roles (`own`). The person is "by Jm", never "(Jm)"
+  (`acted`, `by`). A first line no longer tells a message from an answer: a text in the shape is a `messaging.Headed`, kept
+  through fit and split; a copy read from the store is drawn again from its parts (`layout.text_of`). Messages sent in the
+  three older forms are still read, edited and struck. The tablet's story keeps "(to: Owner & FM)" on each step.
 - Messages, 0.12.152 (owner, 2026-10-11; reviews 27–28): `vesta_shared/message_format.py` was the ONE shape of every
   alert and report (now message_layout, below) and the ONE style table (TELEGRAM) — another channel is another table; no other module names a style
   (test). An alert: `notice.heading` + `layout.render`; one incident = one picture in every chat
@@ -488,7 +498,8 @@ step numbers the scripts' messages cite (page.py: "SKILL.md step 6").
   the villa its live ones (`villa_files.villa_values`, from the villa's alert desk) with the event
   `vesta_agent_values` into `sensor.vesta_agent_values`, read back every 5 minutes (`Vesta.tell_villa_values`), and
   every villa template reads that sensor first (owner, 2026-11-26: no villa file pasted for a changed value).
-  "To:" there says roles as an alert card does ("Owner & FM"), read from any of their words separated by ",". The
+  Its last line names its recipients when it is sent to more than one role ("(Owner and FM)", owner 2027-01-02), read from
+  any of their words separated by ",". Its check sensor reads the older layouts as "ok" too: save the package first. The
   template itself stays: an alert never waits on the agent. Its tests render it in an immutable sandbox, as the
   villa's system does.
 
@@ -599,7 +610,7 @@ then fixed with the probe's scenarios as the tests. Decided:
   group kept "(closed)" over "Done on … (Wayan)." while the FM's copy read "(existing)". Two older tests pinned the
   opposite ("a step to the FM leaves the group's copy untouched"); they now pin the direction: the group's own Status
   lines untouched, its word and "To:" the incident's.
-- **One writer of "<what> on <when> (<who>)"**: `message_format.acted` writes `PRESSED`, the approvals' three notes
+- **One writer of "<what> on <when> by <who>"** ("(<who>)" before 2027-01-02): `message_format.acted` writes `PRESSED`, the approvals' three notes
   (`approvals.STATES`, each state's tail kept) and the desk's "Noted on … (who): label". A mutation of `acted` goes red
   in the villa's template test, the approvals' pinned notes and the desk's.
 
@@ -1121,9 +1132,15 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   older desk carried only a length for keeps it.
 - **An alert's standing: `alert_watch.standing` (architecture review, 2026-11-20).** One answer to "the same problem as
   before?" for every event of an alert: OPEN (its run's open incident for an all-clear, else its alert's under its
-  permanent number or its old name), LASTING (closed "Not a problem" and its rule still repeating it, inside its watch
+  permanent number or its old name), LASTING (closed "Not a problem" and the same occurrence said again, inside its watch
   or after; a day silent and it no longer holds), BACK (closed and watched still), LATE (an all-clear or giving up of a
   run closed within `alerts.late_close_days`), NEW; an all-clear's `ends` is the "Not a problem" it ends (`lasted`).
+  **The same occurrence, or the next one: `alert_watch.same_occurrence` (owner, 2027-01-02).** "Not a problem" holds only
+  for an automation that says itself when it is over: its event's `all_clear: true`, or `mode` from a blueprint saved
+  before that field. Any other alert is a check or an event of its own: a NEW alert, a new number, and the older hold
+  ends. Except `sent: false`: it only started again (a restart, a save) and sent nothing. So a pump's daily check
+  reports it every day, a restart never. Accepted: VESTA stopped for more than 35min, the villa no longer knows the
+  alert is in hand, sends it at the restart, and it takes a new number.
   Reads only: `file` brings the incident found up to date with its alert's names. The module writes every note of an
   alert's life (an open run's clearing: `repeated`, `holds`, `cannot_tell`, `clearing`, `clears_at`; THE close; the
   read-again: `awaiting`, `read_due`, `read_again`; THE reopening: `reopened`, `came_back`, `not_over`, dropping
@@ -1132,7 +1149,7 @@ still off; an investigation calling a sensor with no value "stopped reporting").
 - **A person's close: `vesta_shared/close_kind.py`; where an alert's life stands: `alert_watch.stage` (architecture
   review, 2026-11-26).** Done, No action needed (the Cockpit's) and Not a problem are three `Close` kinds, each saying
   its promise once: `read_again` (read again after the desk's wait, watched as every close) and `holds` (held while
-  the problem lasts: never watched, repeats recorded only, its Automation told to go quiet, its task NOT_A_PROBLEM).
+  the problem lasts, or until the next check of an automation with no all-clear: never watched, repeats recorded only, its Automation told to go quiet, its task NOT_A_PROBLEM).
   Telegram's and the VESTA UI's buttons hand over `of_button`, the Cockpit's steps `of_step` (`kiosk.gestures`'
   `close`); an alert the desk CHASES tells its Automation the same from its first message (`vesta_shared/in_hand.py`, once per result and per run: chased, on hold,
   or closed Not a problem; owner, 2026-12-12 — VESTA's reminder and escalation replace the rule's repeats; the villa still sends the
@@ -1417,7 +1434,7 @@ where a list named no chat (and, round 15, for approvals): two lists of the same
   escalation it made follows it.
 - **A person's close kept on its task** (cards 6, 7): `close_task(at=)` writes `done_at` and `last_closed_at` at the
   Kiosk's moment, `closed_in_kiosk` keeps the words and who; `Problems.close_said` is the one writer of "Done in the
-  Cockpit on … (JM)" for the still-there message (`{close}`) and the night message's "done" step
+  Cockpit on … by JM" for the still-there message (`{close}`) and the night message's "done" step
   (`nightly.told_closes`: the message's story is the record, a close before the message or after a settled step is
   not news). The night fault's "VESTA confirms by" now counts from the person's close too (done_at).
 
@@ -1483,7 +1500,7 @@ where a list named no chat (and, round 15, for approvals): two lists of the same
   plainly with the buttons back.
 - **Said where it was pressed** (`message_format.TAKEN_IN`, each language's `places.taken`, `status_words.closed_where`
   as for a close; `kiosk_words.taken(where=)`): read back as the Kiosk's own take-on, a Telegram press was told "Ticket
-  opened in the Cockpit on … (Wayan)" in every chat. `Tickets.take_on` marks its fault (`_taken_on_telegram`) before
+  opened in the Cockpit on … by Wayan" in every chat. `Tickets.take_on` marks its fault (`_taken_on_telegram`) before
   writing the step, since a repair already running may read it first, and `_press` says "Ticket opened on Telegram".
   The Kiosk's record keeps no place: the mark lives for the repair that reads the step.
 - Mutations red (tests/test_open_ticket_telegram.py): the place ignored, the mark left out, TAKEN_IN not among
@@ -1797,7 +1814,7 @@ its toasts. One situation, one wording: "Already decided" and "Already continued
 button." and "belongs to another chat" are one entry each. A label inside an answer ("Done: noted.", "press Done or Need
 help") is the button's own label in that language (skill.yaml `labels`), else the whole answer is English.
 
-An approval's outcome ("Refused on … (JM). Nothing was done.") has each language's words in `press_words.OUTCOMES`
+An approval's outcome ("Refused on … by JM. Nothing was done.") has each language's words in `press_words.OUTCOMES`
 (`approvals.note(lang=)`, `note_in`): a request's copies each read their chat's (`IncidentThread.close(note_in=)`), and a
 visit's siren line (`Visits.decided`) puts each language's outcome after that language's question, a language without
 one reading the whole line in English (it put the English outcome after every language: "Sirène proposée … refused on

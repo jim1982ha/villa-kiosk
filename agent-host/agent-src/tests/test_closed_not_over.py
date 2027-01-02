@@ -69,8 +69,8 @@ def test_a_done_that_held_says_so_when_the_watch_ends(tmp_path):
     out = desk.tick(store, T0 + timedelta(minutes=20), client=Villa(**{"lock.door": ("locked", T0 + timedelta(minutes=4))}))
     assert out["not_quiet"] == []
     (fm,) = [s for s in out["send"] if s["to"] == "fm"]
-    assert fm["stage"] == "closed" and fm["status"] == "Done (FM). Checked after 10min: right. Watch 4h."
-    assert fm["status_in"]["fr"] == "Terminé (FM). Vérifié après 10min: rétabli. Surveillance 4h."
+    assert fm["stage"] == "closed" and fm["status"] == "Done by FM. Checked after 10min: right. Watch 4h."
+    assert fm["status_in"]["fr"] == "Terminé par FM. Vérifié après 10min: rétabli. Surveillance 4h."
     # said once: the next tick has nothing more to say about it
     later = desk.tick(store, T0 + timedelta(minutes=30), client=Villa(**{"lock.door": ("locked", T0 + timedelta(minutes=4))}))
     assert not [s for s in later["send"] if s.get("incident") == iid]
@@ -117,7 +117,7 @@ def test_a_fault_a_person_reopens_in_the_kiosk_stays_open_and_the_facility_manag
     assert st.untold_reopenings() == []                      # an alert's reopening is the desk's to tell: marked told
     out = desk.tick(st, datetime.now(timezone.utc))
     (fm,) = [s for s in out["send"] if s["to"] == "fm"]
-    assert fm["status"] == "Reopened in the Cockpit on 01/01/2099 00:00 (Owner). Please look again." and fm["keyboard"]
+    assert fm["status"] == "Reopened in the Cockpit on 01/01/2099 00:00 by Owner. Please look again." and fm["keyboard"]
 
 
 # ---------------------------------------------------------------------- 3 · a settled copy says "Closed"

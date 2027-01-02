@@ -30,7 +30,7 @@ from datetime import datetime
 from typing import AsyncIterator, Awaitable, Callable
 
 from vesta_shared.limits import limit
-from vesta_shared.messaging import telegram_caption_chars
+from vesta_shared.messaging import like, telegram_caption_chars
 
 from . import layout
 from .layout import fit  # noqa: F401 — one message's text at its limit: layout.fit (Delivery's edit uses it)
@@ -66,12 +66,13 @@ def plain_text(s: str) -> str:
     writes anyway (**bold**, # headings, `code`, [links](url)) would appear raw."""
     if not s:
         return s
+    text = s
     s = _MD_LINK.sub(r"\1 (\2)", s)
     s = re.sub(r"\*\*(.+?)\*\*", r"\1", s, flags=re.S)
     s = re.sub(r"(?<!\w)__(.+?)__(?!\w)", r"\1", s, flags=re.S)
     s = re.sub(r"`{1,3}([^`]*)`{1,3}", r"\1", s)
     s = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", s)
-    return s
+    return like(text, s)
 
 
 def typing_timeline(times: list[tuple[float, float, bool]]) -> str:

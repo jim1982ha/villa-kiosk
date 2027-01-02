@@ -314,12 +314,12 @@ def test_the_card_names_the_villa_run_it_took_over(agent, kiosk):
 
 def test_the_ticket_is_named_as_telegram_names_the_alert(agent, kiosk):
     """Owner, 2026-10-28 ("consistency everywhere"): the ticket carries the alert's priority, so the tablet reads
-    "#1-P2 · …" as Telegram's title "#1-P2 (new)" does — one label form, the agreement's ticket.alertLabel."""
+    "#1-P2 · …" as Telegram's title "#1-P2, New" does — one label form, the agreement's ticket.alertLabel."""
     from vesta_shared.messaging import incident_tag
     scenario(agent, alert, lambda v: v.tickets.repair())
     (t,) = [t for t in kiosk.doc["data"]["tickets"] if t.get("alertNumber") == 1]
     assert t.get("alertPriority") == "P2", t
-    assert kiosk.messages["incident:1"]["title"].startswith(incident_tag(1, "P2") + " "), kiosk.messages["incident:1"]["title"]
+    assert kiosk.messages["incident:1"]["title"].startswith(incident_tag(1, "P2") + ", "), kiosk.messages["incident:1"]["title"]
 
 
 def test_a_ticket_made_before_gets_its_priority_at_the_next_repair(agent, kiosk):
@@ -379,7 +379,8 @@ def test_a_scheduled_report_is_kept_as_a_report_with_its_page(tmp_path, kiosk):
                          [{"to": "fm", "title": "Weekly report", "text": "Two things to look at", "attachment": "week.html"},
                           {"to": "owner", "title": "Weekly report", "text": "Two things to look at", "attachment": "week.html"}])
     reports = [r for r in kiosk.messages.values() if r.get("report")]
-    assert len(reports) == 2 and {r["report"] for r in reports} == {"weekly:d.py"}, kiosk.messages
+    # the same report handed to each role is one report, shared (owner, 2027-01-02: "Recipients: Owner and FM")
+    assert [(r["report"], r["to"]) for r in reports] == [("weekly:d.py", "Owner & FM")], kiosk.messages
     assert all(r["body"] == "Two things to look at" and r.get("page") for r in reports), reports
     assert set(kiosk.documents) == {PAGE + b"week.html"}, "the page uploaded attached to no fault"
     assert {r["page"] for r in reports} == {kiosk_messages.page_id(PAGE + b"week.html")}, "one page whatever the chats"
@@ -411,7 +412,7 @@ def test_the_tablets_card_tells_every_step_whoever_the_last_copy_was_drawn_for(a
 def test_the_rules_late_all_clear_keeps_every_line_of_the_tablets_card(agent, kiosk):
     """Architecture review 22, card 1: "Not a problem", its watch over, then the rule's own all-clear in the group. That
     result was counted one step that was never recorded (the close stood already), and the tablet's card lost its
-    press line ("- Not a problem on … (Owner). Watch …") while Telegram's copies, settled, kept theirs."""
+    press line ("- Not a problem on … by Owner. Watch …") while Telegram's copies, settled, kept theirs."""
     async def run_of(v, phase, mid, priority=None):
         context = f"RUN-1-{phase}"
         await v.on_ha_event("telegram_sent", {"chat_id": GROUP, "message_id": mid, "bot": BOT, CONTEXT_KEY: context})
@@ -722,7 +723,7 @@ def test_with_telegram_off_a_closed_card_keeps_its_close(offline, kiosk):
     over = kiosk.messages["incident:1"]
 
     async def taken(v):
-        await v.thread.restate(1, "Ticket opened on {time} (Wayan).")
+        await v.thread.restate(1, "Ticket opened on {time} by Wayan.")
 
     async def again(v):
         await v.thread.close(1, "Closed on {time}: it did not come back.", final=True)

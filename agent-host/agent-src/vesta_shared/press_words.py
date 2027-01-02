@@ -1,6 +1,6 @@
 """What VESTA answers after a button press, in the chat's language: the short notice over the button ("Already
 answered.", "Fault created.") and the line a press leaves under its message ("No fault created: declined by JM."), and
-what an approval request's copies say once it is decided ("Refused on 14/12/2026 18:50 (JM). Nothing was done.").
+what an approval request's copies say once it is decided ("Refused on 14/12/2026 18:50 by JM. Nothing was done.").
 
 ⚠️ ONE TABLE, EACH CHAT'S LANGUAGE (owner, 2026-12-14: "do the recommended ones", answering "should the pop-ups after a
 press follow each chat's language, like the card's Status? Recommended: yes."). Every answer was typed by hand, in
@@ -336,29 +336,29 @@ ANSWERS: dict[str, dict[str, str]] = {
 #: it as every other moment (timeutil.status_moments). A state not here, and "blocked" (its reason is the rules',
 #: English), read the whole line in English.
 OUTCOMES: dict[str, dict[str, str]] = {
-    "fr": {"approved": "Approuvé le {time} ({by}).", "refused": "Refusé le {time} ({by}). Rien n’a été fait.",
+    "fr": {"approved": "Approuvé le {time} par {by}.", "refused": "Refusé le {time} par {by}. Rien n’a été fait.",
            "expired": "Expiré le {time}: rien n’a été fait.",
            "withdrawn": "Retiré le {time}: quelqu’un est rentré. Rien n’a été fait."},
-    "id": {"approved": "Disetujui pada {time} ({by}).", "refused": "Ditolak pada {time} ({by}). Tidak ada yang dilakukan.",
+    "id": {"approved": "Disetujui pada {time} oleh {by}.", "refused": "Ditolak pada {time} oleh {by}. Tidak ada yang dilakukan.",
            "expired": "Kedaluwarsa pada {time}: tidak ada yang dilakukan.",
            "withdrawn": "Ditarik pada {time}: seseorang pulang. Tidak ada yang dilakukan."},
-    "de": {"approved": "Genehmigt am {time} ({by}).", "refused": "Abgelehnt am {time} ({by}). Nichts wurde getan.",
+    "de": {"approved": "Genehmigt am {time} von {by}.", "refused": "Abgelehnt am {time} von {by}. Nichts wurde getan.",
            "expired": "Abgelaufen am {time}: nichts wurde getan.",
            "withdrawn": "Zurückgezogen am {time}: jemand ist nach Hause gekommen. Nichts wurde getan."},
-    "es": {"approved": "Aprobado el {time} ({by}).", "refused": "Rechazado el {time} ({by}). No se hizo nada.",
+    "es": {"approved": "Aprobado el {time} por {by}.", "refused": "Rechazado el {time} por {by}. No se hizo nada.",
            "expired": "Caducado el {time}: no se hizo nada.",
            "withdrawn": "Retirado el {time}: alguien llegó a casa. No se hizo nada."},
-    "it": {"approved": "Approvato il {time} ({by}).", "refused": "Rifiutato il {time} ({by}). Non è stato fatto nulla.",
+    "it": {"approved": "Approvato il {time} da {by}.", "refused": "Rifiutato il {time} da {by}. Non è stato fatto nulla.",
            "expired": "Scaduto il {time}: non è stato fatto nulla.",
            "withdrawn": "Ritirato il {time}: qualcuno è tornato a casa. Non è stato fatto nulla."},
-    "nl": {"approved": "Goedgekeurd op {time} ({by}).", "refused": "Geweigerd op {time} ({by}). Er is niets gedaan.",
+    "nl": {"approved": "Goedgekeurd op {time} door {by}.", "refused": "Geweigerd op {time} door {by}. Er is niets gedaan.",
            "expired": "Verlopen op {time}: er is niets gedaan.",
            "withdrawn": "Ingetrokken op {time}: iemand kwam thuis. Er is niets gedaan."},
-    "zh": {"approved": "{time} 已批准 ({by})。", "refused": "{time} 已拒绝 ({by})。未执行任何操作。",
+    "zh": {"approved": "{time} 已批准，操作人：{by}。", "refused": "{time} 已拒绝，操作人：{by}。未执行任何操作。",
            "expired": "{time} 已过期：未执行任何操作。", "withdrawn": "{time} 已撤回：有人回家了。未执行任何操作。"},
-    "ja": {"approved": "{time} 承認 ({by})。", "refused": "{time} 拒否 ({by})。何も実行されませんでした。",
+    "ja": {"approved": "{time} 承認、操作者：{by}。", "refused": "{time} 拒否、操作者：{by}。何も実行されませんでした。",
            "expired": "{time} 期限切れ：何も実行されませんでした。", "withdrawn": "{time} 取り下げ：誰かが帰宅しました。何も実行されませんでした。"},
-    "ko": {"approved": "{time} 승인됨 ({by}).", "refused": "{time} 거부됨 ({by}). 아무것도 실행되지 않았습니다.",
+    "ko": {"approved": "{time} 승인됨, 처리자: {by}.", "refused": "{time} 거부됨, 처리자: {by}. 아무것도 실행되지 않았습니다.",
            "expired": "{time} 만료됨: 아무것도 실행되지 않았습니다.",
            "withdrawn": "{time} 철회됨: 누군가 귀가했습니다. 아무것도 실행되지 않았습니다."},
 }
@@ -391,7 +391,7 @@ def offered(labels: list[str], lang: str = "en") -> str:
 
 
 def outcome(state: str, lang: str, time: str, by: str = "") -> str | None:
-    """What a decided request says under its line in `lang` ("Refusé le {time} (JM). Rien n'a été fait."), None where
+    """What a decided request says under its line in `lang` ("Refusé le {time} par JM. Rien n'a été fait."), None where
     that language has no words for it (English then, the whole line: approvals.note)."""
     words = OUTCOMES.get(lang_of(lang), {})
     said = words.get("approved" if state in _APPROVED_STATES else state)

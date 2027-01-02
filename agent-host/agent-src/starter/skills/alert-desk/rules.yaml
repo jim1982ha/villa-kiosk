@@ -4,8 +4,9 @@
 # Severity: P1 owner and FM now, P2 FM now, P3 FM digest, P4 report only.
 # cooldown_min: a repeat of the same rule on the same entity inside the cooldown
 # is counted, not re-sent. One that says nothing new (same words, readings and times aside, same devices, same
-# priority) changes nothing at all: a device going off and on. `blinks: false`: a kind whose every alert is news,
-# even after "Not a problem" on the one before.
+# priority) changes nothing at all: a device going off and on. `blinks: false`: a kind whose every alert is
+# news while the one before is still open. After "Not a problem" no kind is named here: the event says whether it is the
+# same occurrence (alert_watch.same_occurrence).
 #
 # Nothing here names a device. The entity comes with the event.
 

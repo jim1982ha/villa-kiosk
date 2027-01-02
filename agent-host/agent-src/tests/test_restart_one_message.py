@@ -77,7 +77,7 @@ def test_the_villas_own_message_becomes_the_alert_and_the_press_strikes_it(tmp_p
         "message": {"message_id": 4323, "chat": {"id": FM}}}))
     last = {(c, m): text for c, m, text in v.tg.edits}
     for villa_message in ((GROUP, 2153), (FM, 4323)):
-        assert "(closed)" in last[villa_message] and "Not a problem" in last[villa_message], last
+        assert ", Closed" in last[villa_message] and "Not a problem" in last[villa_message], last
 
 
 def test_a_run_that_sent_nothing_still_gets_the_agents_own_message(tmp_path):

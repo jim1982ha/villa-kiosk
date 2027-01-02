@@ -1,3 +1,16 @@
+## 0.12.634
+
+- **Shorter headers on every message.** An alert's title says its number and its state only: "#419-P1, New". Its last line
+  names who received it, "New alert (Owner and FM)", and only when it is shared with another role than the chat's.
+  Reports and approval requests follow the same rule.
+- **The person who answered is named "by Jm",** no longer "(Jm)".
+- **"Not a problem" closes the current alert, and nothing more.** When an automation never says that its problem is over
+  (low battery, a pump not run, a device offline), its next check or event is a new alert with a new number. A restart
+  of the villa's system, or saving an automation, is not a check. Leaks, doors, smoke and power stay quiet until they are
+  over, as before.
+- **The Automations page says the title and the priority** of the channel test, the coverage gaps report, the critical
+  automation check and the two energy messages.
+
 ## 0.12.633
 
 - **The sentence that describes an automation uses the full width of its card.** On the Automations page it broke onto a

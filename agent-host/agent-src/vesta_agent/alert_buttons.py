@@ -204,7 +204,7 @@ class AlertButtons:
         # and the chat itself shows the incident was handled
         # ⚠️ THE FOOTER (owner, 2026-10-10): "<button> pressed by <Name> on 09/10/2026 17:13", the name as the People list
         # names this person for the chat's role
-        # ⚠️ IN EACH CHAT'S LANGUAGE (owner, 2026-10-23): "Terminé le … (JM)." where the button has a label in it (the
+        # ⚠️ IN EACH CHAT'S LANGUAGE (owner, 2026-10-23): "Terminé le … par JM." where the button has a label in it (the
         # skill's `labels`); a language it has none for reads the whole line in English, never half
         labels = button.get("labels") or {}
         await self.thread.close(int(iid), PRESSED.format(label=label, name=name, time="{time}"), mark=button["mark"],

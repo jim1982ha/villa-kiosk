@@ -160,23 +160,44 @@ def run_terms(who="x", profile="auto", limit_usd=1.0, tools=()):
 
 
 def body(text: str) -> str:
-    """A notice's body: what follows its heading — its title and "To: …" (before), its one title line saying whom ("#1-P2,
-    FM (new)", "Approval request, Owner":
-    vesta_agent/notice.py, layout.py: the one layout of every message sent on its own); an answer without a heading is
+    """A notice's body: what follows its heading — its title line ("#1-P2, New", "Approval request": vesta_agent/notice.py,
+    layout.py, the one layout of every message sent on its own), in the form of any date; an answer without a heading is
     all body."""
     from vesta_shared.message_format import TO
     from vesta_shared.message_layout import INCIDENT_TITLE, split_head
+    from vesta_shared.messaging import Headed
     first, _, rest = text.partition("\n")
     second, _, after = rest.partition("\n")
     if first.strip() and second.startswith(TO.strip()):
         return after
-    return rest if INCIDENT_TITLE.fullmatch(first) or split_head(first) else text
+    return rest if isinstance(text, Headed) or INCIDENT_TITLE.fullmatch(first) or split_head(first) else text
 
 
 def bottom(text: str) -> str:
     """A message's ONE bottom line as Telegram shows it, its icon included (owner, 2026-12-07: no "Status:", the latest
-    line only): its last line — for a message sent before, the last line under its "Status:"."""
-    return (text or "").rstrip().rsplit("\n", 1)[-1]
+    line only): its last line — for a message sent before, the last line under its "Status:". Its recipients in brackets
+    (owner, 2027-01-02) set aside: `recipients` reads them, test_message_headers holds the rule."""
+    return _last_line(text)[0]
+
+
+def recipients(text: str) -> str:
+    """The roles a message's last line names, in any language ("… (Owner and FM)" → "Owner & FM"); "" when it names none."""
+    return _last_line(text)[1]
+
+
+def _last_line(text: str) -> tuple[str, str]:
+    from vesta_shared.message_format import audience
+    from vesta_shared.status_words import WORDS, with_recipients
+    last = (text or "").rstrip().rsplit("\n", 1)[-1]
+    for lang in ("en", *WORDS):
+        for roles in (["owner", "fm"], ["owner"], ["fm"]):
+            named = with_recipients("x", roles, lang)[1:]
+            if last == with_recipients("", roles, lang):
+                return "", audience(roles)
+            for stop in ("", ".", "。"):
+                if last.endswith(named + stop):
+                    return last[:-len(named + stop)] + stop, audience(roles)
+    return last, ""
 
 
 def status(text: str) -> str:
@@ -209,7 +230,7 @@ def story(v, chat, iid=1) -> list[str]:
 
 
 def title(text: str) -> str:
-    """A message's first line: its title, whom it is to and its stage ("#1-P2, FM (existing)", "Siren, Owner")."""
+    """A message's first line: its title, whom it is to and its stage ("#1-P2, Existing", "Siren, Owner")."""
     return (text or "").split("\n", 1)[0]
 
 

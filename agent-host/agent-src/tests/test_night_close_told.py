@@ -54,7 +54,7 @@ def test_still_there_after_a_cockpit_close_names_the_person_and_their_time(tmp_p
     pb.seen(fid, (now + timedelta(minutes=1)).isoformat(), nightly.still_there_minutes(words))
     assert st.task(tid)["status"] == "open"
     (sent,) = recheck.still_there_untold(st, "UTC", words, [])
-    assert sent["text"] == (f"Done in the Cockpit on {moment_label(close_at, 'UTC')} (JM), but still there: Pump weak. "
+    assert sent["text"] == (f"Done in the Cockpit on {moment_label(close_at, 'UTC')} by JM, but still there: Pump weak. "
                             "Please look again."), sent
 
 
@@ -65,8 +65,8 @@ def test_the_nights_message_says_a_persons_close_once(tmp_path):
     words = skill_settings.load(PM, "settings.yaml")
     (edit,) = nightly.told_closes(st, "UTC", words)
     assert edit["key"] == told["key"]
-    assert edit["text"].endswith(f"Status:\nDone in the Cockpit on {moment_label(close_at, 'UTC')} (JM)."), edit["text"]
-    assert edit["text_in"]["fr"].endswith(f"Terminé dans le Cockpit le {moment_label(close_at, 'UTC')} (JM)."), edit
+    assert edit["text"].endswith(f"Status:\nDone in the Cockpit on {moment_label(close_at, 'UTC')} by JM."), edit["text"]
+    assert edit["text_in"]["fr"].endswith(f"Terminé dans le Cockpit le {moment_label(close_at, 'UTC')} par JM."), edit
     assert nightly.told_closes(st, "UTC", words) == []                              # told once
     # then read still bad: its still-there follows the close it told
     pb.seen(fid, (now + timedelta(minutes=30)).isoformat(), nightly.still_there_minutes(words))
@@ -91,7 +91,7 @@ def test_the_five_minute_recheck_says_it(tmp_path):
     at = close_at.isoformat()
     Problems(st).closed_in_kiosk(tid, kiosk_words.closed("JM", at, "UTC"), at=at, who="JM")
     (edit,) = _run(tmp_path, {}, now)["edits"]
-    assert edit["text"].endswith(f"Done in the Cockpit on {moment_label(close_at, 'UTC')} (JM)."), edit["text"]
+    assert edit["text"].endswith(f"Done in the Cockpit on {moment_label(close_at, 'UTC')} by JM."), edit["text"]
 
 
 def test_a_close_on_telegram_is_told_in_the_chats_language_too(tmp_path):
@@ -106,16 +106,16 @@ def test_a_close_on_telegram_is_told_in_the_chats_language_too(tmp_path):
     nightly.told_now({"villa": "Example", "as_of": now.date().isoformat(), "again": [],
                       "new_findings": [{"id": fid, "severity": "P2", "summary": "Pump weak"}]},
                      store=st, at=now - timedelta(hours=1))
-    pb.close(tid, DONE, "Done on Telegram (JM).", "JM")
+    pb.close(tid, DONE, "Done on Telegram by JM.", "JM")
     (edit,) = nightly.told_closes(st, "UTC", skill_settings.load(PM, "settings.yaml"))
     at = moment_label(datetime.fromisoformat(st.task(tid)["last_closed_at"]), "UTC")
-    assert edit["text"].endswith(f"Done on Telegram on {at} (JM)."), edit["text"]
-    assert edit["text_in"]["fr"].endswith(f"Terminé sur Telegram le {at} (JM)."), edit["text_in"]["fr"]
-    assert edit["text_in"]["de"].endswith(f"Auf Telegram erledigt am {at} (JM)."), edit["text_in"]["de"]
+    assert edit["text"].endswith(f"Done on Telegram on {at} by JM."), edit["text"]
+    assert edit["text_in"]["fr"].endswith(f"Terminé sur Telegram le {at} par JM."), edit["text_in"]["fr"]
+    assert edit["text_in"]["de"].endswith(f"Auf Telegram erledigt am {at} von JM."), edit["text_in"]["de"]
 
 
 def test_no_action_needed_keeps_its_words_on_a_night_fault():
     # architecture review 24: a night fault closed with "No action needed" read "Done in the Cockpit …, but still there"
-    task = {"close_note": "No action needed in the Cockpit on 04/11/2026 23:45 (JM)", "closed_who": "JM",
+    task = {"close_note": "No action needed in the Cockpit on 04/11/2026 23:45 by JM", "closed_who": "JM",
             "last_closed_at": "2026-11-04T23:45:00+00:00"}
-    assert Problems.close_said(task, "UTC") == "No action needed in the Cockpit on 04/11/2026 23:45 (JM)"
+    assert Problems.close_said(task, "UTC") == "No action needed in the Cockpit on 04/11/2026 23:45 by JM"

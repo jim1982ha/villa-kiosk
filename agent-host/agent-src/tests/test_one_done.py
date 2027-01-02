@@ -51,10 +51,10 @@ def test_a_done_names_where_it_was_pressed_and_the_report_says_it_once(tmp_path)
     in_cockpit, cockpit_task = alert(st, key="k3", at="2026-09-30T08:00:00+00:00")
     Problems(st).closed_in_kiosk(cockpit_task, who="JM")
     assert [st.incident(i)["reply"] for i in (on_telegram, on_tablet, in_cockpit)] == [
-        "Done on Telegram (Jim)", "Done in VESTA (Jim)", "Done in the Cockpit (JM)"]
-    assert st.task(tid)["close_note"] == "Done on Telegram (Jim)."
+        "Done on Telegram by Jim", "Done in VESTA by Jim", "Done in the Cockpit by JM"]
+    assert st.task(tid)["close_note"] == "Done on Telegram by Jim."
     assert sorted(r["outcome"] for r in facts._alert_rows(c)) == [
-        "Done in VESTA (Jim)", "Done in the Cockpit (JM)", "Done on Telegram (Jim)"]
+        "Done in VESTA by Jim", "Done in the Cockpit by JM", "Done on Telegram by Jim"]
 
 
 def test_a_press_on_the_tablets_notice_is_handed_to_the_desk_as_the_tablets(tmp_path):
@@ -90,7 +90,7 @@ def test_a_press_on_the_tablets_notice_is_handed_to_the_desk_as_the_tablets(tmp_
     from vesta_agent.policy import Policy
     from vesta_agent.roster import Roster
     notices = Notices(d.state, lambda: Policy({}, Roster.of(fm=[(1, "Marie")])), "UTC")
-    assert [x["note"] for x in notices.story(6)] == ["🆘 Need help in VESTA (Marie)"]
+    assert [x["note"] for x in notices.story(6)] == ["🆘 Need help in VESTA by Marie"]
     with open(os.path.join(STARTER_SKILLS, "alert-desk", "skill.yaml"), encoding="utf-8") as f:
         assert "--place {place}" in f.read()                         # the shipped skill hands it on
 
@@ -116,7 +116,7 @@ def test_still_there_after_a_telegram_done_says_telegram_never_the_cockpit(tmp_p
         "recheck_done", os.path.join(STARTER_SKILLS, "preventive-maintenance", "scripts", "recheck.py"))
     recheck = importlib.util.module_from_spec(spec_r)
     spec_r.loader.exec_module(recheck)
-    st.close_task(tid, "done", "Done on Telegram (Jim).", "Jim")
+    st.close_task(tid, "done", "Done on Telegram by Jim.", "Jim")
     st.reopen_task(tid, "Pump ran shorter than expected", note=recheck.STILL_THERE)
     import yaml
     with open(os.path.join(STARTER_SKILLS, "preventive-maintenance", "settings.yaml"), encoding="utf-8") as f:
@@ -136,7 +136,7 @@ def test_a_cockpit_done_recorded_as_work_done_is_the_persons_done_and_never_doub
     run(v.tickets.repair())
     run(v.tickets.repair())
     assert st.task(tid)["status"] == "closed_in_kiosk" and st.incident(iid)["closed_at"]
-    assert st.incident(iid)["reply"] == "Done in the Cockpit (JM)"
+    assert st.incident(iid)["reply"] == "Done in the Cockpit by JM"
     assert [c["ticketId"] for c in k.doc["data"].get("completions") or []] == ["t-door"]
 
 
@@ -170,12 +170,12 @@ def test_a_press_in_vesta_says_vesta_for_the_place_and_the_person(tmp_path):
     iid, _ = alert(st, key="k2")
     (said,) = desk.reply(st, iid, "not_a_problem", "owner", datetime.now(timezone.utc),
                          name=tablet.person_of("owner").name, place="tablet")["send"]
-    assert said["status"].endswith("(Owner in VESTA).")
-    assert said["status_in"]["fr"].endswith("(Propriétaire dans VESTA).")
+    assert said["status"].endswith(" by Owner in VESTA.")
+    assert said["status_in"]["fr"].endswith(" par Propriétaire dans VESTA.")
     # the place said, the person is the role alone: the app named once a line
-    assert st.incident(iid)["reply"] == "Not a problem in VESTA (Owner)"
+    assert st.incident(iid)["reply"] == "Not a problem in VESTA by Owner"
     assert status_words.closed_where("Not a problem in VESTA", "00:34", "Owner in VESTA", "fr") == \
-        "Pas un problème dans VESTA le 00:34 (Propriétaire)"
+        "Pas un problème dans VESTA le 00:34 par Propriétaire"
     assert not any(w in s for s in [said["status"], *said["status_in"].values()] for w in ("tablet", "VESTA UI"))
 
 
@@ -194,9 +194,9 @@ def test_a_line_kept_before_is_drawn_with_the_words_said_now():
     assert status_words.moments("Besoin d’aide le 00:34 (Owner at the tablet).", None, "fr") == \
         "Besoin d’aide le 00:34 (Propriétaire dans VESTA)."
     assert status_words.closed_where("Done on the tablet", "10:00", "Owner at the tablet", "fr") == \
-        "Terminé dans VESTA le 10:00 (Propriétaire)"
-    assert outcome("refused", "fr", "10:00", "Owner at the tablet").startswith("Refusé le 10:00 (Propriétaire dans VESTA).")
-    assert P.done_where({"close_note": "Not a problem in the VESTA UI (Jim)."}) == "Not a problem in VESTA"
+        "Terminé dans VESTA le 10:00 par Propriétaire"
+    assert outcome("refused", "fr", "10:00", "Owner at the tablet").startswith("Refusé le 10:00 par Propriétaire dans VESTA.")
+    assert P.done_where({"close_note": "Not a problem in the VESTA UI by Jim."}) == "Not a problem in VESTA"
 
 
 def test_a_report_says_a_reply_kept_before_as_said_now(tmp_path):

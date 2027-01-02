@@ -68,9 +68,10 @@ The decision is one of:
 
 ## One message per incident per chat
 
-Every message about an incident is titled `#N-P2 (new)` (or `existing`, `closed`), then "To:" with the people it
-went to, the original alert as the villa wrote it, then "Status:" with what was sent and where it stands; the engine
-writes the title, "To:" and "Status:" (the skill gives the text and the status apart). A chat shows only an incident's
+Every message about an incident is titled `#N-P2, New` (or `Existing`, `Escalation`, `Cleared`, `Closed`), then the
+original alert as the villa wrote it, then one last line, where it stands, ending with its recipients in brackets when it
+is shared with another role than the chat's (`New alert (Owner and FM)`); the engine writes the title, the last line's icon
+and the recipients (the skill gives the text and the status apart). A chat shows only an incident's
 latest message: the engine deletes the earlier ones when a new one lands, the villa system's own alert
 included (it is rewritten with the incident's number as soon as the desk knows it).
 
@@ -100,7 +101,7 @@ message then says who pressed what, and when. Typing the word works too.
 |---|---|
 | Done | incident closed, its Kiosk fault closed; the device is read once `clear_minutes` later. Still bad (its automation names its bad states): the incident opens again, "still there" ("Done (…), but … still reads …: still open. VESTA keeps watching it."), and the desk closes it when it is right. Not knowable (an older alert, a number): the people asked are told what it reads. The same for a fault closed in the Kiosk ("Closed in the Kiosk, but …"); a fault a person REOPENS in the Kiosk asks the facility manager again at once |
 | Need help | escalated to the owner with the detail |
-| Not a problem | incident closed, its Kiosk fault closed with nothing done, never read again while the problem lasts (the Cockpit's own "Not a problem"); its rule told to send it no more until the problem is over (its own all-clear still comes), told again at each repeat; back after it ended, it is a new alert |
+| Not a problem | incident closed, its Kiosk fault closed with nothing done, never read again while the problem lasts (the Cockpit's own "Not a problem"); its rule told to send it no more until the problem is over (its own all-clear still comes), told again at each repeat; back after it ended, it is a new alert. An automation that sends no all-clear: this alert only; its next check or event is a new alert with a new number. One that only started again (the villa's system restarted, an automation saved) says nothing |
 
 ## When a critical automation runs
 

@@ -22,7 +22,8 @@ TERMS = W.terms(10, 4)
 
 def event(phase="opened", run=1, **extra) -> dict:
     """The villa's event for the door's alert, as the desk reads it (normalised); `run`: Home Assistant's run of it."""
-    return {"phase": phase, "rule_id": RULE, "entity_id": DOOR, "ha_incident": f"{RULE}-{run}", **extra}
+    return {"phase": phase, "rule_id": RULE, "entity_id": DOOR, "ha_incident": f"{RULE}-{run}",
+            "all_clear": True, **extra}
 
 
 def opened(store: Store, at=T0, run=1) -> int:
@@ -36,11 +37,11 @@ def opened(store: Store, at=T0, run=1) -> int:
 
 
 def not_a_problem(store: Store, iid: int, at=T0) -> None:
-    W.close(store, iid, Incident.DONE, at.isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram (JM)")
+    W.close(store, iid, Incident.DONE, at.isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram by JM")
 
 
 def done(store: Store, iid: int, at=T0) -> None:
-    W.close(store, iid, Incident.DONE, at.isoformat(), by=DONE, person="Done (JM)", reply="Done on Telegram (JM)")
+    W.close(store, iid, Incident.DONE, at.isoformat(), by=DONE, person="Done by JM", reply="Done on Telegram by JM")
 
 
 def cleared(store: Store, iid: int, at=T0) -> None:
@@ -144,7 +145,7 @@ def test_a_done_on_a_problem_still_there_reopens(tmp_path):
     inc = store.incident(iid)
     assert [i["id"] for i in W.awaiting(store)] == [iid]
     assert not W.read_due(inc, T0 + timedelta(minutes=9), 10) and W.read_due(inc, T0 + timedelta(minutes=10), 10)
-    assert W.read_again(store, inc) == "Done (JM)" and W.read_again(store, inc) is None     # read once
+    assert W.read_again(store, inc) == "Done by JM" and W.read_again(store, inc) is None     # read once
     W.not_over(store, iid)
     assert verdict(store, event(), T0 + timedelta(minutes=11)) == (W.OPEN, iid)
     assert W.awaiting(store) == []
@@ -155,7 +156,7 @@ def test_a_cockpit_reopen_ends_not_a_problem(tmp_path):
     pb = Problems(store)
     iid = opened(store)
     task, _ = pb.reopen_task("incident", iid, RULE, DOOR, "Door unlocked")
-    pb.close_incident(iid, Incident.DONE, T0.isoformat(), "Not a problem on Telegram (JM).", by=NOT_A_PROBLEM, terms=TERMS)
+    pb.close_incident(iid, Incident.DONE, T0.isoformat(), "Not a problem on Telegram by JM.", by=NOT_A_PROBLEM, terms=TERMS)
     assert verdict(store, event(), T0 + timedelta(minutes=5)) == (W.LASTING, iid)
     # a person reopens its fault in the Cockpit: open again, the problem no longer accepted
     assert pb.reopened_in_kiosk(task, by="JM") == iid

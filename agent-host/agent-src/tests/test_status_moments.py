@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
+from helpers import bottom
 from test_visit_story import (GARDEN_DOOR, LOCK, OWNER, PARKING, ROOM_PERSON, Visit, at, lines, play, send, villa)
 from test_visit_story import kiosk, media  # noqa: F401 — its fixtures
 from vesta_agent import layout
@@ -74,7 +75,7 @@ def test_every_alerts_status_says_its_moments_by_the_alerts_day():
     assert shown[:2] == ["- Alert sent 05:14 (to: FM)", "- Reminder sent 08/11 09:20 (to: FM)"], shown
     # Telegram shows where it stands alone, its ONE bottom line (owner, 2026-12-07)
     text = layout.render(p)
-    assert "Status:" not in text and text.endswith("Cleared at 23:10: back to normal."), text
+    assert "Status:" not in text and bottom(text).endswith("Cleared at 23:10: back to normal."), text
     fr = layout.status_shown({**n.heading(1, 7, to="fm"), "lang": "fr"}, ["Résolu le 07/11/2026 23:10.", "Rappel envoyé le 08/11/2026 09:20"])
     assert fr == ["Résolu à 23:10.", "Rappel envoyé le 08/11 à 09:20"], fr
 

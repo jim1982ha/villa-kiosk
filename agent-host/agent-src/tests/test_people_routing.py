@@ -16,7 +16,6 @@ import yaml
 from vesta_agent import background
 from helpers import body, make_agent, settings, status as status_of
 from vesta_shared.message_format import UNTITLED
-from vesta_shared.message_layout import split_head
 from vesta_shared.messaging import SIREN_TITLE
 from telegram_fake import BOT
 from vesta_agent import button_data, status, tool_access
@@ -42,7 +41,7 @@ def test_a_message_for_a_role_reaches_every_chat_of_it_once_under_its_heading(tm
     # who it is for: its ROLE, never a person's name (owner, 2026-10-13), the same in every chat — under its title
     # (UNTITLED: none was given), as an alert's and a report's (owner, 2026-10-11: one picture; 2026-10-12: one layout)
     heads = {c: t.split("\n")[0] for c, t, _ in v.tg.sent}           # whom, in its title line (owner, 2026-12-08)
-    assert heads == {JM: f"{UNTITLED}, FM", FABIEN: f"{UNTITLED}, FM", GROUP: f"{UNTITLED}, FM"}
+    assert heads == {JM: UNTITLED, FABIEN: UNTITLED, GROUP: UNTITLED}
     assert all(body(t) == "Pool pump offline." for _, t, _ in v.tg.sent)
     v.tg.sent.clear()
     run(v.outcome.carry_out({"send": [{"to": "owner", "text": "Siren off."}, {"to": "fm", "text": "Siren off."}]}))
@@ -63,7 +62,7 @@ def test_an_approval_for_the_owner_reaches_every_chat_where_the_owner_can_press_
     run(v.on_ha_event("telegram_callback", press))            # in his own private chat Fabien is the Owner he is listed as
     # every copy, in every chat, says who refused and when — its buttons gone (one mechanism: incident_thread.py)
     assert sorted(c for c, _, _ in v.tg.edits) == sorted([FABIEN, JM])
-    assert all("Status:" not in t and re.search(r"\nRefused (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(Fabien_O\)\. Nothing was done\.$", t)
+    assert all("Status:" not in t and re.search(r"\nRefused (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d by Fabien_O\. Nothing was done\.$", t)
                for _, _, t in v.tg.edits)
 
 
@@ -141,14 +140,14 @@ def test_every_message_the_agent_sends_on_its_own_is_in_the_one_layout_and_style
     run(v.ai_outage.tell("credit", []))
     run(v.outcome.carry_out({"send": [{"to": "fm", "text": "Something with no title."}]}))
     texts = [t for _, t, _ in v.tg.sent] + [t for _, _, t in v.tg.edits]
-    # each title says whom it is to (owner, 2026-12-08): "Approval request, Owner"
-    titles = {split_head(t.split("\n", 1)[0])[0] for t in texts}
+    # each title alone, no role in it (owner, 2027-01-02): "Approval request"
+    titles = {t.split("\n", 1)[0] for t in texts}
     # one siren title (vesta_shared.messaging.SIREN_TITLE): "the siren cannot be requested" and "Siren switched off"
     assert {"Approval request", SIREN_TITLE, "Not reachable on Telegram",
             "The AI cannot answer", UNTITLED} <= titles, titles
     assert not {t for t in titles if "iren" in t} - {SIREN_TITLE}, titles
     for t in texts:
-        assert split_head(t.split("\n")[0]) and "To:" not in t and "-------" not in t and not t.startswith("For:"), t
+        assert "Owner" not in t.split("\n")[0] and "FM" not in t.split("\n")[0] and "To:" not in t and "-------" not in t and not t.startswith("For:"), t
         kinds = [e["type"] for e in telegram_entities(t)]
         assert kinds[0] == "bold" and "blockquote" in kinds, (t, kinds)
     # a decision as its one bottom line, no "Status:" above it (owner, 2026-12-07)
@@ -200,8 +199,8 @@ def test_a_member_of_a_listed_group_acts_with_its_role_without_a_people_row(tmp_
     run(v.on_ha_event("telegram_callback", press))
     # each copy in its chat's language: the group reads French (owner, 2026-12-14), JM's own chat English
     said = {c: t for c, _, t in v.tg.edits}
-    assert "(Rita (Group_O, not listed)). Rien n’a été fait." in said[GROUP]
-    assert "(Rita (Group_O, not listed)). Nothing was done." in said[JM]
+    assert " par Rita (Group_O, not listed). Rien n’a été fait." in said[GROUP]
+    assert " by Rita (Group_O, not listed). Nothing was done." in said[JM]
 
 
 def test_a_name_chosen_on_telegram_never_passes_for_a_person_the_lists_name(tmp_path):
@@ -224,7 +223,7 @@ def test_a_name_chosen_on_telegram_never_passes_for_a_person_the_lists_name(tmp_
     run(v.on_ha_event("telegram_callback", press))
     ap = v.state.approval(msg.approval_id)
     assert (ap["status"], ap["decided_by"], ap["decided_name"]) == ("refused", EVE, "JM_O (Owners, not listed)")
-    assert all("(JM_O (Owners, not listed))." in t for _c, _m, t in v.tg.edits) and v.tg.edits
+    assert all(" by JM_O (Owners, not listed)." in t for _c, _m, t in v.tg.edits) and v.tg.edits
     # a person the lists name reads as the lists name them, whatever Telegram calls them
     assert v.policy().roster.member(JM, OWNERS, "Somebody").name == "JM_O"
     # no name from Telegram: the group, and that they are not listed
@@ -236,7 +235,7 @@ def test_the_siren_that_cannot_be_requested_says_so_in_the_agents_layout(tmp_pat
     v = make_agent(tmp_path, {"siren_entity": "switch.siren"}, roster=ROSTER)          # acting is off: refused
     run(v.outcome.carry_out({"siren_gate": R.siren(True, "Intrusion suspected.", ("owner", "fm"))}, "alert-desk"))
     texts = [t for _, t, _ in v.tg.sent]
-    assert texts and all(t.startswith(f"{SIREN_TITLE}, ") and "\nIntrusion suspected.\nThe siren cannot be "
+    assert texts and all(t.startswith(f"{SIREN_TITLE}\n") and "\nIntrusion suspected.\nThe siren cannot be "
                          "requested: " in t for t in texts)
 
 
@@ -353,7 +352,7 @@ def test_approve_pressed_as_the_owner_does_it_ends_in_one_verdict_everywhere(tmp
     assert v.tg.toasts[-1][1] == "Approved: on its way."
     texts = [t for _, _, t in v.tg.edits]
     assert body(texts[0]).startswith("Opening ")                              # right away: on its way, who, when
-    assert body(texts[-1]).startswith("Opened ") and status_of(texts[-1]).startswith("Approved on ") and status_of(texts[-1]).endswith("(JM).")
+    assert body(texts[-1]).startswith("Opened ") and status_of(texts[-1]).startswith("Approved on ") and status_of(texts[-1]).endswith("by JM.")
     assert v.state.approval(msg.approval_id)["status"] == "done" and " — approved, and done (by JM on " in v.approvals.now()
 
 

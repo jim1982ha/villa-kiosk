@@ -32,9 +32,9 @@ def alert(store: Store, claim: bool = True) -> int:
 def in_stage(store: Store, stage: str) -> int:
     iid = alert(store)
     if stage == W.AWAITING_READ:
-        W.close(store, iid, Incident.DONE, T0.isoformat(), by=DONE, person="Done (JM)", reply="Done on Telegram (JM)")
+        W.close(store, iid, Incident.DONE, T0.isoformat(), by=DONE, person="Done by JM", reply="Done on Telegram by JM")
     elif stage == W.LASTING:
-        W.close(store, iid, Incident.DONE, T0.isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram (JM)")
+        W.close(store, iid, Incident.DONE, T0.isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram by JM")
     return iid
 
 
@@ -97,5 +97,5 @@ def test_a_persons_close_is_read_again_once_after_its_wait(tmp_path):
     assert W.to_read(store, T0 + timedelta(minutes=WAIT - 1), WAIT) == []
     assert [(i["id"], s) for i, s in W.to_read(store, LATER, WAIT)] == [(iid, W.AWAITING_READ)]
     look = W.look(store, store.incident(iid), LATER, False, WAIT)
-    assert (look.step, look.who) == (W.CONFIRMED, "Done (JM)")
+    assert (look.step, look.who) == (W.CONFIRMED, "Done by JM")
     assert W.to_read(store, LATER, WAIT) == []

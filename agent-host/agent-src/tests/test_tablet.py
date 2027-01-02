@@ -245,7 +245,7 @@ def test_the_tablet_answer_says_what_became_of_a_request_approved_on_telegram(tm
     assert told["key"] == answer["key"] and "once you press Approve" in told["text"]
     import re
     assert re.fullmatch(r"I've asked to turn on the gym light\. It will switch on once you press Approve\.\n\n"
-                        r"Approved on \d\d/\d\d/\d{4} \d\d:\d\d \(Owner\)\. Turned on Example gym\.", told["text"]), told["text"]
+                        r"Approved on \d\d/\d\d/\d{4} \d\d:\d\d by Owner\. Turned on Example gym\.", told["text"]), told["text"]
     assert v.state.approval_answer(next(iter(v.state.approvals_decided_since("2000")))["id"]) is None   # settled: forgotten
 
 
@@ -452,7 +452,7 @@ def test_a_button_pressed_on_a_tablet_answer_never_comes_back(agent, kiosk, monk
     # …and says what was chosen, by whom, under its words, as Telegram's copy does
     # (its one bottom line, under an empty line: owner, 2026-12-07)
     assert now["text"].startswith("Read. For a full analysis") and "\n\n" in now["text"] and "Status:" not in now["text"], now["text"]
-    assert now["text"].endswith("(Owner in VESTA)"), now["text"]
+    assert now["text"].endswith(" by Owner in VESTA"), now["text"]
 
 
 def test_an_answer_pressed_before_the_fix_loses_its_buttons_at_the_start(agent, kiosk, monkeypatch):

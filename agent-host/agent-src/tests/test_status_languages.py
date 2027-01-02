@@ -92,7 +92,7 @@ def test_each_fm_chat_reads_its_status_in_its_own_language_the_alert_text_unchan
                         status(agent, FM_FR, "Statut")[-1]), fr
     for text in (de, fr):
         # the card's first line, "To:" and the villa's own words stay as they are
-        assert text.startswith(f"#1-P2, FM (existing)\n{SUMMARY}\n") and "What to do" not in text, text
+        assert text.startswith(f"#1-P2, Existing\n{SUMMARY}\n") and "What to do" not in text, text
         assert "Reminder sent" not in text and "(to: " not in text
     # Telegram still draws its one bottom line in italics in every language, under the alert's quote
     from vesta_shared.message_layout import parts
@@ -103,10 +103,10 @@ def test_a_press_is_told_in_each_chats_language(agent):
     rule(agent, "opened", 500)
     tick(agent, 20)
     press(agent, FM_FR)
-    assert re.fullmatch(rf"✅ Terminé (?:le|à) {T} \(Luc\)\. Surveillance 4h\.", status(agent, FM_FR, "Statut")[-1]), card(agent, FM_FR)
-    assert re.fullmatch(rf"✅ Erledigt (?:am|um) {T} \(Luc\)\. 4Std\. Beobachtung\.", status(agent, FM_DE, "Status")[-1]), card(agent, FM_DE)
+    assert re.fullmatch(rf"✅ Terminé (?:le|à) {T} par Luc\. Surveillance 4h\.", status(agent, FM_FR, "Statut")[-1]), card(agent, FM_FR)
+    assert re.fullmatch(rf"✅ Erledigt (?:am|um) {T} von Luc\. 4Std\. Beobachtung\.", status(agent, FM_DE, "Status")[-1]), card(agent, FM_DE)
     # the group's last line says the watch too, as every chat's (architecture review 21 card 1)
-    assert re.fullmatch(rf"✅ Done (?:on|at) {T} \(Luc\)\. Watch 4h\.", status(agent, GROUP, "Status")[-1]), card(agent, GROUP)
+    assert re.fullmatch(rf"✅ Done (?:on|at) {T} by Luc\. Watch 4h\.", status(agent, GROUP, "Status")[-1]), card(agent, GROUP)
 
 
 def test_a_copy_recorded_before_is_drawn_again_whole_at_the_next_step(agent):
@@ -122,7 +122,7 @@ def test_a_copy_recorded_before_is_drawn_again_whole_at_the_next_step(agent):
                                                                   "status": said, "mark": None}})
     tick(agent, 50)                                    # a step to the owner: the facility manager's copy too
     fr = card(agent, FM_FR)
-    assert fr.split("\n")[0] == "#1-P2, FM (existing)", fr   # whom this copy went to (owner, 2026-11-12)
+    assert fr.split("\n")[0] == "#1-P2, Existing", fr   # whom this copy went to (owner, 2026-11-12)
     # its one bottom line in its chat's language, no "Statut:" (owner, 2026-12-07)
     assert bottom(fr).startswith("⚙️ Rappel envoyé") and "\nStatut:\n" not in fr, fr
     assert "Escalade" not in fr, fr

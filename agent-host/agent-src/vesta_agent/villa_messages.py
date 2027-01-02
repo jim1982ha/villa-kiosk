@@ -36,8 +36,9 @@ import itertools
 import logging
 import re
 
-from vesta_shared.message_format import OVER_WORD
+from vesta_shared.message_format import OVER_WORD, shared_with
 from vesta_shared.message_layout import framed, read_back, title_with
+from vesta_shared.status_words import with_recipients
 
 log = logging.getLogger("vesta.villa_messages")
 
@@ -125,7 +126,7 @@ class VillaMessages:
             title, to, body, status = shape(data.get("message"))
             if not title:
                 return 0
-            # "(closed)" is VESTA's word, never translated: the title is translated without it, then said again
+            # "Closed" is VESTA's word, never translated: the title is translated without it, then said again
             done = title_with("", OVER_WORD)
             ended = over(data.get("message")) and title.endswith(done)
             title = title[:-len(done)] if ended else title
@@ -138,13 +139,18 @@ class VillaMessages:
                 return 0                      # nothing in this language yet: the villa's English stays
             mid_lines, said = shown[1:1 + len(body)], shown[1 + len(body):]
             # its one bottom line, the latest, as the agent's own (message_layout.framed; owner, 2026-12-07)
-            page = framed(shown[0], to, "\n".join(mid_lines), said[-1] if said else "", OVER_WORD if ended else None)
+            page = framed(shown[0], None, "\n".join(mid_lines),
+                          with_recipients(said[-1] if said else "", shared_with(to), lang), OVER_WORD if ended else None)
             try:
                 ok = await self.edit(chat, mid, page, keyboard(data.get("buttons")), struck=over(data.get("message")))
             except Exception:  # noqa: BLE001 — the villa's English stays
                 log.exception("The villa's message %s in chat %s could not be drawn in %s", mid, chat, lang)
                 return 0
             return 1 if ok else 0
+
+
+#: A villa message drawn by vesta_message.jinja: its bold title alone on its first line, then a quote, or nothing.
+TITLED = re.compile(r"<b>[^\n]+</b>\s*(?:<blockquote>|$)")
 
 
 def over(message) -> bool:
@@ -156,4 +162,5 @@ def shape(message) -> tuple[str, str, list[str], list[str]]:
     """A villa message in the VESTA layout as (title, its "To:" value, its text's lines, its bottom line — every line under
     "Status:" in a message written before 2026-12-07); ("", …) for a message not in that shape (left as it is). Its
     Telegram HTML is read through (tags, escapes); the shape is message_layout.read_back's, as every message's."""
-    return read_back(html.unescape(re.sub(r"<[^>]*>", "", str(message or ""))))
+    message = str(message or "").strip()
+    return read_back(html.unescape(re.sub(r"<[^>]*>", "", message)), headed=bool(TITLED.match(message)))

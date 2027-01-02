@@ -100,11 +100,11 @@ def test_alert_201_each_chat_reads_its_own_bottom_line_the_card_every_step(tmp_p
     group, fm = status(v, GROUP), status(v, FM)
     # its close reaches every copy, the owner's too, though the return did not (owner, 2026-11-07, #146-P2)
     for lines in (group, fm):
-        assert lines[-1].startswith("✅ Done in the Cockpit ") and "(Owner)" in lines[-1], lines
+        assert lines[-1].startswith("✅ Done in the Cockpit ") and "by Owner" in lines[-1], lines
     # the card tells every step, whoever it went to; each chat's bottom line says the close
     assert kinds(fm[:-1]) == kinds(group[:-1]) == ["Alert", "Reminder", "Escalation", "Cleared", "Back"], fm
     for chat in (GROUP, FM):
-        assert v.thread.shown(1)[chat]["text"].split("\n")[0].endswith(("(cleared)", "(closed)")), \
+        assert v.thread.shown(1)[chat]["text"].split("\n")[0].endswith((", Cleared", ", Closed")), \
             v.thread.shown(1)[chat]["text"]
 
 
@@ -138,7 +138,7 @@ def test_a_press_in_either_chat_closes_every_copy_each_with_its_own_bottom_line(
     press(v, OWNER, OWNER, "done")                                   # pressed in the owner's chat
     for chat in (OWNER, FM):
         assert not live(v, chat), chat
-        assert status(v, chat)[-1].startswith("✅ Done ") and "(Jm)" in status(v, chat)[-1], status(v, chat)
+        assert status(v, chat)[-1].startswith("✅ Done ") and "by Jm" in status(v, chat)[-1], status(v, chat)
     assert kinds(status(v, OWNER)[:-1]) == kinds(status(v, FM)[:-1]) == ["Alert", "Reminder", "Escalation"], \
         status(v, OWNER)
     owner_text = v.thread.shown(1)[OWNER]["text"]
@@ -148,7 +148,7 @@ def test_a_press_in_either_chat_closes_every_copy_each_with_its_own_bottom_line(
     press(v, FM, FM, "done")                                         # pressed in the FM's chat
     for chat in (OWNER, FM):
         assert not live(v, chat), chat
-        assert status(v, chat)[-1].startswith("✅ Done ") and "(Wayan)" in status(v, chat)[-1], status(v, chat)
+        assert status(v, chat)[-1].startswith("✅ Done ") and "by Wayan" in status(v, chat)[-1], status(v, chat)
     # the card tells every step: the first close among them, the return the owner's chat was never sent
     assert kinds(status(v, OWNER)[:-1]) == kinds(status(v, FM)[:-1]) == \
         ["Alert", "Reminder", "Escalation", "Done", "Back"], status(v, OWNER)

@@ -12,8 +12,9 @@ import logging
 from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
-from vesta_shared.message_format import UNTITLED, audience
+from vesta_shared.message_format import UNTITLED, audience, shared_with
 from vesta_shared.message_layout import fill_to, pages
+from vesta_shared.status_words import with_recipients
 
 from . import kiosk_messages, layout
 from .incident_thread import Step
@@ -70,15 +71,15 @@ class Poster:
         text, status, lead = (layout.fill_time(x, now, self.tz) for x in (text, status, lead))
         status_in = {k: layout.fill_time(v, now, self.tz) for k, v in (status_in or {}).items() if isinstance(v, str)}
         said = None
-        # ⚠️ ONE LAYOUT (owner, 2026-10-12): every message sent on its own is headed by its title and "To:" — an alert's
-        # "#9-P2 (new)", a report's, an approval's "Approval request"; the last resort UNTITLED (notice.heading) — and a
+        # ⚠️ ONE LAYOUT (owner, 2026-10-12): every message sent on its own is headed by its title — an alert's
+        # "#9-P2, New", a report's, an approval's "Approval request"; the last resort UNTITLED (notice.heading) — and a
         # message given a title carries it in the asker's chat too. Only an answer to the person who asked, or a
         # `plain` one, has no heading. A report is titled as data (owner, 2026-10-11, review 28): the agent writes its
-        # title and "To:" — every role it went to (`also`), the same in every chat — and cuts a long one into whole
+        # title, and its last line when it went to another role too (`also`: `last_line`) — and cuts a long one into whole
         # messages "(1/2)", "(2/2)". A text a skill already wrote in the shape, with "To:" left for the agent, is filled.
         answering = bool(origin and origin.holds and chat == origin.chat)
         to = self.to_line(chat, roles, also) if incident is None else ""
-        filled = fill_to(text, to) if incident is None and not plain else None
+        filled = fill_to(text, self.last_line(chat, to)) if incident is None and not plain else None
         head = p = None
         if filled is not None:
             text = filled
@@ -89,7 +90,7 @@ class Poster:
                 self._keep(keep, kiosk_messages.note(keep, title, to, text, keyboard=keyboard, photo=photo,
                                                      document=document, language=language))
                 return mid
-            head = layout.head(title, to or "this chat")
+            head = layout.head(title, to or "this chat", lang=self._lang(chat), own=self._own(chat))
         elif incident is not None and self.notices and not plain and not answering:
             # its own step, when and to whom, on its bottom line: a quiet copy elsewhere never reads as of its own time
             # ⚠️ IN THE CHAT'S LANGUAGE, KEPT AS THE STEP (owner, 2026-10-23): the step and the skill's words are kept
@@ -135,6 +136,18 @@ class Poster:
         """The "To:" of a message sent on its own in `chat` — post's, and rewrite's for the same message."""
         return audience(also or (self.notices.roles_for(chat, roles) if self.notices else ()))
 
+    def _own(self, chat: int) -> set[str] | None:
+        """The roles `chat` itself is for (notice.Notices.own_roles); None when it is not known."""
+        return self.notices.own_roles(chat) if self.notices else None
+
+    def _lang(self, chat: int) -> str | None:
+        return self.notices.lang(chat) if self.notices else None
+
+    def last_line(self, chat: int, to: str) -> str:
+        """A report's last line in `chat`, of a message `to` these roles: "Recipients: Owner and FM" when it is shared with
+        another role than the chat's own, in the chat's language; "" when it is not."""
+        return with_recipients("", shared_with(to, self._own(chat)), self._lang(chat) or "en")
+
     async def rewrite(self, chat: int, message_id: int, title: str, to: str, text: str, key: str | bool | None = None,
                       kept: str | None = None) -> bool:
         """A titled message already sent, rewritten in place in the same layout (owner, 2026-10-20: a P2 of the night
@@ -145,7 +158,7 @@ class Poster:
         if key:
             mine = text if kept is None else kept          # the tablet's own words (`kept`): the English as written
             self._keep(True, kiosk_messages.note(key, title, to, mine, report=False))
-        docs = laid_out(lambda: pages(title, to, text, telegram_message_chars()), [text])
+        docs = laid_out(lambda: pages(title, text, telegram_message_chars(), self.last_line(chat, to)), [text])
         if self.edit is None or len(docs) != 1:
             return False
         return bool(await self.edit(int(chat), int(message_id), docs[0]))
@@ -154,7 +167,7 @@ class Poster:
         """A titled report, one message per page; its file, photo and buttons go with the last. The last id, or None
         when a page did not arrive."""
         limit = telegram_caption_chars() if (photo or document) else telegram_message_chars()
-        docs = laid_out(lambda: pages(title, to, text, limit), [text])
+        docs = laid_out(lambda: pages(title, text, limit, self.last_line(chat, to)), [text])
         mid = None
         for i, doc in enumerate(docs):
             last = i == len(docs) - 1
