@@ -27,6 +27,22 @@ ck("the layout: title, who it is for, what it says, its bottom line",
 const ring = "<b>🔔 Visitor at Gate A</b>\nTo: Owner &amp; FM\n<blockquote>Someone is at the door.</blockquote>";
 ck("  ...without a bottom line, and its escaped & read back", JSON.stringify(readLayout(ring)) === JSON.stringify(
   { title: "🔔 Visitor at Gate A", to: "Owner & FM", text: "Someone is at the door.", status: "" }), readLayout(ring));
+// owner, 2027-01-02: no role in a title, the recipients in the bottom line; messages kept from before read the same
+const sent = (title, last) => `<b>${title}</b>\n<blockquote>Phase C 4450 W</blockquote>` + (last ? `\n<blockquote><i>${last}</i></blockquote>` : "");
+for (const [what, message, want] of [
+  ["a shared alert", sent("🔥 Mains phase overload", "⚠️ New alert (Owner and FM)"), ["Owner and FM", "⚠️ New alert"]],
+  ["one role's alert", sent("🔥 Mains phase overload", "⚠️ New alert"), ["", "⚠️ New alert"]],
+  ["a person's act, its recipients before the full stop", sent("🔥 Mains phase overload, Closed", "✅ Done on Telegram at 07:12 by Jm (Owner and FM)."),
+    ["Owner and FM", "✅ Done on Telegram at 07:12 by Jm."]],
+  ["no bottom line of its own", sent("🔥 Mains phase overload", "Recipients: Owner and FM"), ["Owner and FM", ""]],
+  ["one kept from before, its roles in its title", sent("🔥 Mains phase overload, Owner &amp; FM", "⚠️ New alert"), ["Owner & FM", "⚠️ New alert"]],
+  ["one kept from before, over", sent("🔥 Mains phase overload, Owner &amp; FM (closed)", "✅ Done on Telegram at 07:12 (Owner)."),
+    ["Owner & FM", "✅ Done on Telegram at 07:12 (Owner)."]],
+]) {
+  const r = readLayout(message);
+  ck(`  ...${what}: the title alone, whom, its bottom line`, r.title === "🔥 Mains phase overload" && r.text === "Phase C 4450 W"
+    && r.to === want[0] && r.status === want[1], r);
+}
 const tags = "<b>A &lt;b&gt; title</b>\nTo: Owner\n<blockquote><a href=\"x\">link</a> &#8364;5</blockquote>";
 ck("  ...a tag inside is dropped and an escaped one stays words (it is never drawn as HTML)",
    readLayout(tags).title === "A <b> title" && readLayout(tags).text === "link €5", readLayout(tags));
@@ -588,6 +604,9 @@ ck("a ring's rewrite (its answer, its time out) never takes the screen again: it
 
 console.log("\n  Settings › Messages › \"Full-Screen Announcements\": what the villa has announced, never named in code:");
 const { announcedTitles } = await import("@/messages/announcements");
+ck("a title picked while it held the roles still takes the screen, and is not offered twice",
+   noticeFor(said("🔔 Visitor at Gate A", ""), { fullScreen: [{ title: "🔔 Visitor at Gate A, Owner & FM", seconds: 45 }], ringsFullScreen: true }).fullScreenMs === 45_000
+   && announcedTitles([said("🔔 Visitor at Gate A", "")], ["🔔 Visitor at Gate A, Owner & FM"]).length === 0);
 const kept = [said("🔔 Visitor at Gate A", ""), said("🔥 Overload", "⚠️ New alert"), said("🔔 Visitor at Gate A", "✅ Opened"),
   said("Weekly test", "")];
 ck("each title the store holds, once, in order, without the ones already picked",

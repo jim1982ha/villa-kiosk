@@ -185,7 +185,7 @@ export function listedIssues({ open, watched, closed = [] }: {
  * joins), fed by two thin adapters: VESTA's fault and message, and the villa's facts (villaFields: the blueprint's
  * `card`, its text read only for a card that has none). What differs is only what the villa does not have: no chip (it
  * numbers no alert) and its own four buttons (visitActions), pressed through the add-on to the villa as on Telegram.
- * Over: the closed stage's word, its bottom line ("Done on Telegram on … (Jm)") its who line, in the grey of what is over.
+ * Over: the closed stage's word, its bottom line ("Done on Telegram on … by Jm") its who line, in the grey of what is over.
  */
 export function villaAlertCards(kept: readonly Announcement[]): { open: CardView[]; closed: CardView[] } {
   const open: CardView[] = [], closed: CardView[] = [];
@@ -307,14 +307,14 @@ export function messageOfAlert(n: number | undefined, kept: readonly Announcemen
 const VESTA_BY_KEY = new WeakMap<readonly Announcement[], Map<string, Announcement>>();
 
 /** A message's title split as its line draws it: its alert's name as Telegram writes it ("#100-P1": the strip's chip,
- *  the record's own name when the record knows no priority), and its other words (Telegram's step word, "(existing)",
- *  which the card's state says, dropped). ⚠️ THE CHIP IS THE NAME (architecture review, 2026-11-05: "#100-P1
+ *  the record's own name when the record knows no priority), and its other words (Telegram's step word, ", Existing" — "(existing)"
+ *  and its roles before 2027-01-02 —, which the card's state says, dropped). ⚠️ THE CHIP IS THE NAME (architecture review, 2026-11-05: "#100-P1
  *  (existing)" under the strip's "#100-P1"). A title not opening with alert `n`'s name is all words. Pure. */
 export function toldTitle(title: string, n: number): { name?: string; words: string } {
   const m = new RegExp(`^#${n}(?:-[A-Za-z0-9]+)?(?![A-Za-z0-9])`).exec(title);
   if (!m) return { words: title };
   const rest = title.slice(m[0].length).replace(/^\s*·\s*/, "").trim();
-  return { name: m[0], words: /^\([^)]*\)$/.test(rest) ? "" : rest };
+  return { name: m[0], words: /^(?:, (?:New|Existing|Escalation|Cleared|Closed)|(?:, .+ )?\([a-z]+\))$/.test(rest) ? "" : rest };
 }
 
 /**

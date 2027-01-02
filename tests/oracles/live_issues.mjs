@@ -762,7 +762,7 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
   const { momentText } = await import("@/utils/dateText");
   const at = "2026-10-30T09:20:00.000Z";
   ck("  ...a Need help that stands is said above the buttons, when and by whom; a step that did not land, under them",
-     seen(drawButtons(tkActs, { asked: { at, by: "Owner" } })) === `|🆘 Need help requested ${momentText(at)} (Owner)|[icon] Close|[icon] Edit|[icon] No Action Needed|[icon] Need help|`
+     seen(drawButtons(tkActs, { asked: { at, by: "Owner" } })) === `|🆘 Need help requested ${momentText(at)} by Owner|[icon] Close|[icon] Edit|[icon] No Action Needed|[icon] Need help|`
      && seen(drawButtons(tkActs, { problem: "Not saved." })) === "|[icon] Close|[icon] Edit|[icon] No Action Needed|[icon] Need help|Not saved.|",
      [seen(drawButtons(tkActs, { asked: { at, by: "Owner" } })), seen(drawButtons(tkActs, { problem: "Not saved." }))]);
 }
@@ -795,8 +795,8 @@ console.log("\n  a Need help pressed is said on its card, and asked once (archit
   // a step after the press (a ticket opened on it): the pill says that step, so the line says the help still standing
   const later = { ...after, tickets: after.tickets.map((t) => (t.id !== "b" ? t : { ...t, updates: [...t.updates,
     { at: "2026-10-30T09:30:00.000Z", status: "in_progress", photoIds: [], by: "owner" }] })) };
-  ck("  ...once something moved it after the press, the pill says that, and the line \"🆘 Need help requested <when> (Owner)\" says the help",
-     W.helpLine(W.helpAsked(ticket(later)), momentText) === `🆘 Need help requested ${momentText(at)} (Owner)`, W.helpAsked(ticket(later)));
+  ck("  ...once something moved it after the press, the pill says that, and the line \"🆘 Need help requested <when> by Owner\" says the help",
+     W.helpLine(W.helpAsked(ticket(later)), momentText) === `🆘 Need help requested ${momentText(at)} by Owner`, W.helpAsked(ticket(later)));
   // a record that joined the card since: Need help asks about it alone
   const joined = { ...after, tickets: [...after.tickets, rec("c", "sensor.pump_power")] };
   ck("  ...a record nobody asked about yet brings Need help back, for it alone",
