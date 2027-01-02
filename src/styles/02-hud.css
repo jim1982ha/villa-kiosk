@@ -537,19 +537,9 @@
      clipped. Forcing the width to the tiles' own size (capped at 99vw) lets
      the bar use the FULL viewport before any scroll kicks in. */
   width: max-content;
-  /* Reserve an 80px gutter on each side for whatever might sit in either
-     bottom corner — today just the first-person joystick on the right (the
-     view-mode toggle that used to justify the LEFT gutter moved into
-     hud-left-col, but this stays centred either way so removing it isn't
-     load-bearing the way it was for the phone rule below, which anchored
-     asymmetrically instead of centring). z-index alone (.bottom-bar is
-     above this) used to just make a corner control paint ON TOP when the
-     tile row was wide enough to reach it — clickable, but visually
-     overlapping the tiles underneath. Capping the width so the bar's own
-     edge stops short of the corner fixes the overlap at the source instead
-     of only fixing which layer wins it. Bar stays scrollable (overflow-x)
-     for whatever tiles don't fit in what's left. */
-  max-width: min(calc(99vw - 160px), 1900px);
+  /* The screen's width but a small margin: the seven labelled tiles are about 1100px and fit from 1181px, where they
+     start (below). No room is kept beside the bar for the joystick any more: it stands above it (--summary-bar-clear). */
+  max-width: min(calc(99vw - 24px), 1900px);
   --bar-pad: 6px; --bar-radius: 30px;
   padding: var(--bar-pad); border-radius: var(--bar-radius);   /* the glass (body, blur, shine): 01-base.css, every bar's */
   border: 1px solid var(--glass-edge);
@@ -801,7 +791,7 @@
      fix for that stretched it edge-to-edge (left AND right set, width:auto)
      and centred the tiles inside — which trades a lopsided bar for an
      oversized one: on a portrait phone the tiles narrow to an icon over its value
-     (see the 1339px rule below), so a full-width bar is mostly empty glass with
+     (see the 1180px rule below), so a full-width bar is mostly empty glass with
      a huddle of icons in the middle. Reported from a 412px Android as exactly
      that.
 
@@ -811,8 +801,7 @@
      has always had. ⚠️ Do not re-introduce `left` + `right` + `width: auto`
      here: setting both insets on an absolutely-positioned box overrides
      max-content sizing outright, which is what made it full-width. Only the
-     max-width needs a phone value, because the base one reserves a 160px
-     gutter for bottom-corner controls that a phone does not have. */
+     max-width needs a phone value, for its own margins and the notch. */
   .summary-bar {
     /* max(), not a flat 14px and not `14px + inset` — the home-indicator
        gesture area still has to be cleared on a phone that has one (a bare
@@ -845,7 +834,7 @@
 
 /* ── Every screen but a laptop's: each tile is its icon over its value ───────
    Seven labelled tiles are about 1100px, past the edge of a phone on its side, an open foldable and a tablet (owner,
-   2027-01-02: "considering all screen form factors"). Below 1340px the label goes (the icon says which tile it is) and the value moves
+   2027-01-02: "considering all screen form factors"). Up to 1180px (breakpoints.ts) the label goes (the icon says which tile it is) and the value moves
    under the icon, small: "2 On", "26°C", "Locked", "Scenes".
    ⚠️ NOT BARE ICONS (owner, 2026-12-06): the Lights tile never said "2 On" and the scene tile was a sparkle with no word.
    ⚠️ THE HIGHLIGHT IS THE ICON'S, NEVER THE WORD'S (owner, 2027-01-02, "2 Unlocked"): a capsule round the whole tile took
@@ -854,7 +843,7 @@
    ⚠️ ONE ROW, ALL OF IT IN SIGHT (owner, 2026-12-11: "all on 1 row", "so it all fit within this width"): a tile is an
    eighth of the screen (owner, 2026-12-23: easier to press) and gives way down to its own word, so a long word
    takes its room from the others instead of pushing Scenes off the edge. A row still too long slides sideways. */
-@media (max-width: 1339px) {
+@media (max-width: 1180px) {
   .summary-bar { flex-wrap: nowrap; column-gap: 0; --bar-pad: 5px; touch-action: pan-x; overscroll-behavior-x: contain; }
   /* width, not a flex basis: the bar is as wide as its tiles (max-content), which a basis does not count in */
   .summary-bar > * { flex: 0 1 auto; width: clamp(40px, 12.5vw, 84px); min-width: max-content; }
@@ -879,22 +868,13 @@
   }
   .summary-tile-mark { width: 15px; top: -4px; right: -3px; }
 }
-/* A phone upright */
+/* A phone upright. The word is the type scale's smallest step from 360px up; under it (a closed foldable, 344px) it
+   follows the screen, 11px there, or a long word pushes Scenes off the edge. */
 @media (max-width: 640px) {
-  .summary-bar { max-width: calc(100vw - 14px); }
-  .summary-tile { padding-inline: 3px; }
-  .summary-tile-value { font-size: var(--text-2xs); }
-  .summary-tile-icon { width: 40px; }
-}
-/* A small phone */
-@media (max-width: 399px) {
   .summary-bar { max-width: calc(100vw - 12px); --bar-pad: 4px; }
   .summary-tile { padding-inline: 2px; }
-  .summary-tile-icon { width: 36px; }
-}
-/* A closed foldable (344px): a step under the type scale's smallest, or a long word pushes Scenes off the edge */
-@media (max-width: 359px) {
-  .summary-tile-value { font-size: calc(var(--text-2xs) * 0.92); }
+  .summary-tile-value { font-size: min(var(--text-2xs), calc(6.25vw - 10.5px)); }
+  .summary-tile-icon { width: clamp(36px, 9.7vw, 40px); }
 }
 
 

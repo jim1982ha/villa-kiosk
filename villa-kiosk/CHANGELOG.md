@@ -1,3 +1,10 @@
+## 2.496.1150
+
+- **The bottom bar fits every screen** (2.496.1149 was not published). On phones, foldables and tablets held upright,
+  each tile is its icon with its value below; "2 Unlocked" no longer pushes the last tiles off the edge. Wider screens
+  keep the names beside the icons, and an iPad held sideways now shows all seven.
+- **The highlight is around the icon only,** the same size on every tile, and the "!" no longer covers the icon.
+
 ## 2.496.1149
 
 - **The bottom bar fits every screen.** On phones, foldables and tablets each tile is its icon with its value below, and
