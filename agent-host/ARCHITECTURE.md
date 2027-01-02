@@ -1967,6 +1967,10 @@ anything, and rewrite the rules that bind it; an imported skill naming `every_5_
 - `vesta_agent/package_automations.py` reads every automation built on a blueprint in `packages/*.yaml`, checks a value
   against its blueprint's own selector, and saves: the file read again, a clash told, each file written, each edited
   automation read back as running, else every file put back. Reversal (Change Log) goes through the same save.
+- One is created or deleted in that same save (owner, 2027-01-02): a new one after the last of its blueprint, in the file most
+  of them are in, named as they are; a deleted one leaves by its own lines only (`without`, `within`: text, so no comment
+  moves) and the Change Log keeps them. The villa's system keeps a deleted automation's entity as "unavailable", `restored`:
+  the desk's `rule_gone` closes its open alert.
 - The page (`ui/static/automations.js`) asks by `requests_box` kind `automations`; the agent answers, and says each step
   (`<id>.step.json`). Nothing else may write: `read_guard.PAGE_TOOLS`, `McpClient(packages=True)`.
 - Verified on ha-mcp 8.5.0 and its component's code, on copies of the villa's two files: handing the `automation` part

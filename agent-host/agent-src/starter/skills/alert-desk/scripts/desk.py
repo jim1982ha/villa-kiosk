@@ -1509,19 +1509,26 @@ def rule_gone(store: Store, now: datetime, client, clear_minutes: float, out: di
     if not rules:
         return []
     try:
-        gone = client.not_found(sorted({i["rule_id"] for i in rules}))
+        ids = sorted({i["rule_id"] for i in rules})
+        gone = set(client.not_found(ids))
+        # ⚠️ DELETED, IT STAYS AS "UNAVAILABLE" (owner, 2027-01-02: one can be deleted on the Automations page): the villa's
+        # system keeps the entity of an automation taken out of its file, marked `restored`, for as long as it is
+        # registered. Gone once the villa's other automations are loaded (a start marks them all so for a moment)
+        left = {e for e, st in (client.states(ids) or {}).items()
+                if st.get("state") == "unavailable" and (st.get("attributes") or {}).get("restored")}
+        gone |= left
     except Exception:  # noqa: BLE001 — the villa's system not readable now: the next tick
         return []
     closed = []
     renamed: dict[str, str | None] | None = None
     for inc in rules:
         p = notes_of(inc)
-        if inc["rule_id"] in gone and p.get("rule_uid"):
+        if inc["rule_id"] in gone and (p.get("rule_uid") or inc["rule_id"] in left):
             # ⚠️ RENAMED IS NOT GONE (one problem one card #1): a rule that sends its permanent number is looked for by
             # it; found under a new entity id, its alert carries on under that name. Not readable: nothing is closed
             if renamed is None:
                 renamed = _automations_by_uid(client)
-            now_named = (renamed or {}).get(str(p["rule_uid"])) if renamed is not None else None
+            now_named = (renamed or {}).get(str(p.get("rule_uid"))) if renamed is not None else None
             if renamed is None or renamed == {} or now_named:
                 if now_named:
                     store.update_incident(inc["id"], rule_id=now_named)

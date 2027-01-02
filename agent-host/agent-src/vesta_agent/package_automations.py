@@ -1,8 +1,8 @@
 """The Automations tab: the villa's automations kept in its package files, read, and their settings changed there.
 
 ⚠️ THE OWNER'S DECISIONS (2027-01-02). The automations stay in the package files; the page shows every one built on a
-blueprint and changes its settings and its description, nothing else: no on/off, no rename, none added or deleted, never a
-blueprint. Written only on a person's Save on the page (app.on_request, kind "automations"): no skill, job or AI answer
+blueprint, changes its settings and its description, creates one and deletes one (asked for the same day): no on/off, no
+rename, never a blueprint. Written only on a person's Save on the page (app.on_request, kind "automations"): no skill, job or AI answer
 reaches this module, and the client it writes with is the only one that may (read_guard.PAGE_TOOLS).
 
 A save reads the file again first. An edited automation that changed since the page was opened stops it: nothing is
@@ -33,11 +33,14 @@ from vesta_shared.limits import limit
 log = logging.getLogger("vesta.automations")
 
 KEY = "automation"
+NAME = re.compile(r"[a-z0-9_]{1,60}")
 ENTITY = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d:[0-5]\d")
 COMMENT = re.compile(r"(?:^|(?<=\s))#[^\n]*", re.M)
 #: how ha-mcp ends a preview it cut (200 lines)
 CUT = "... diff truncated"
+#: the kinds of field the page has
+EDITED = ("number", "boolean", "duration", "time", "select", "entity", "text", "object")
 UNITS = {"days": 86400, "hours": 3600, "minutes": 60, "seconds": 1}
 DESCRIPTION = {"n": "Description", "t": "text", "ml": True, "o": []}
 
@@ -125,6 +128,58 @@ def edited(text: str, edits: dict[str, dict]) -> str:
     if lost := Counter(_comments(text)) - Counter(_comments(new)) - Counter(own):
         raise Uncommented(next(iter(lost)))
     return new
+
+
+def _places(text: str) -> list[dict]:
+    """Where each automation stands in `text`: {id, path, first, last} (its own lines, `last` its last line with a value:
+    the comments and empty lines after it belong to what follows)."""
+    lines, out = text.split("\n"), []
+    seq = yaml.compose(text, _Plain)
+    ends = [t.end_mark for t in yaml.scan(text) if isinstance(t, (yaml.ScalarToken, yaml.FlowSequenceEndToken, yaml.FlowMappingEndToken))]
+    for n, plain in zip(seq.value if seq else [], parse(text) or [], strict=True):
+        first = n.start_mark.line
+        # a text of several lines ends at the start of the line after it
+        last = max(m.line - (1 if m.column == 0 else 0) for m in ends if n.start_mark.index < m.index <= n.end_mark.index)
+        while last > first and not lines[last].strip():
+            last -= 1
+        a = plain if isinstance(plain, dict) else {}
+        out.append({"id": str(a.get("id")), "path": (a.get("use_blueprint") or {}).get("path"), "first": first, "last": last})
+    return out
+
+
+def without(text: str, aid: str) -> tuple[str, dict]:
+    """`text` without the automation `aid`, and what puts it back: {text: its own lines, after: the id of the one before
+    it (None: it was the first), lead: the comments and empty lines between the two}. ⚠️ A comment above it stays."""
+    places = _places(text)
+    n = next(i for i, p in enumerate(places) if p["id"] == aid)
+    lines, p = text.split("\n"), places[n]
+    new = "\n".join(lines[:p["first"]] + lines[p["last"] + 1:])
+    if [x for x in parse(text) if str(x.get("id")) != aid] != (parse(new) or []):
+        raise ValueError("the text without this automation does not read back as asked")
+    return new, {"text": "\n".join(lines[p["first"]:p["last"] + 1]), "after": places[n - 1]["id"] if n else None,
+                 "lead": p["first"] - (places[n - 1]["last"] + 1 if n else 0)}
+
+
+def within(text: str, block: str, after: str | None, lead: int = 0) -> str:
+    """`text` with the lines `block` (one automation) `lead` lines after the automation `after`; first when None, last
+    when it is not there any more."""
+    places, lines = _places(text), text.split("\n")
+    n = -1 if after is None else next((i for i, p in enumerate(places) if p["id"] == after), len(places) - 1)
+    at = (places[n]["last"] + 1 if n >= 0 else 0) + lead
+    if n + 1 < len(places):
+        at = min(at, places[n + 1]["first"])
+    new = "\n".join(lines[:at] + block.split("\n") + lines[at:])
+    one = parse(block + "\n")[0]                         # a text of several lines ends with its line
+    if [x for x in parse(new) if str(x.get("id")) != str(one["id"])] != (parse(text) or []) or one not in parse(new):
+        raise ValueError("the text with this automation does not read back as asked")
+    return new
+
+
+def written_as(text: str, a: dict) -> str:
+    """One automation as the lines `text` writes its own in."""
+    out = io.StringIO()
+    _round(text).dump(CommentedSeq([_node(a)]), out)
+    return out.getvalue().rstrip("\n")
 
 
 def _comments(text: str) -> list[str]:
@@ -373,32 +428,63 @@ class PackageAutomations:
             raise Changed(file)
         return done
 
-    def _loaded(self, ids: list[str]) -> list[str]:
-        """The automations of `ids` the villa's system does not run after a save ([] when every one is back). A villa that
-        does not answer is asked again until the time is up; not heard, none of them is known to run."""
+    def _loaded(self, ids: list[str], gone: tuple = ()) -> list[str]:
+        """The automations of `ids` the villa's system does not run after a save, and those of `gone` (deleted) it still
+        runs ([] when all is as asked). A villa that does not answer is asked again until the time is up; not heard,
+        none of them is known to be."""
         until = self.clock.monotonic() + loaded_seconds()
         while True:
             try:
-                states = self.running() if ids else {}
+                states = self.running() if ids or gone else {}
             except HAError as e:
                 log.warning("the automations could not be read after a write: %s", e)
-                states = {}
-            bad = [i for i in ids if states.get(i) not in ("on", "off")]
+                states = None
+            bad = [i for i in ids if (states or {}).get(i) not in ("on", "off")] + [
+                i for i in gone if states is None or states.get(i) in ("on", "off")]
             if not bad or self.clock.monotonic() >= until:
                 return bad
             self.clock.sleep(1)
 
+    def _new(self, m: dict, autos: dict[str, dict], files: dict[str, str], taken: set) -> tuple[dict, dict]:
+        """A new automation as its file will hold it, and {the lines, its file, the one it goes after}. Named as the others
+        of its blueprint are, in the file most of them are in. Raises ValueError saying what is missing."""
+        like = [a for a in autos.values() if a["use_blueprint"]["path"] == m.get("path")]
+        name = str(m.get("name") or "")
+        if not like:
+            raise ValueError("Blueprint not in use in the package files.")
+        if not NAME.fullmatch(name):
+            raise ValueError("Invalid name. Permitted characters: lower-case letters, digits and _.")
+        file = Counter(a["file"] for a in like).most_common(1)[0][0]
+        last = [a for a in like if a["file"] == file][-1]
+        family, sep, rest = str(last.get("alias") or "").partition("---")
+        alias = (family + sep if sep else "") + name + (" [package]" if (rest or family).rstrip().endswith("[package]") else "")
+        # the whole title: two blueprints may each have a "pool_pump"
+        if alias in {a.get("alias") for a in autos.values()} | taken:
+            raise ValueError(f"Name already in use: {name}.")
+        aid = int(time.time() * 1000)
+        while str(aid) in autos or str(aid) in {str(x.get("id")) for t in files.values() for x in parse(t) or [] if isinstance(x, dict)}:
+            aid += 1
+        a = {"id": str(aid), "alias": alias, "description": str(m.get("description") or ""),
+             "use_blueprint": {"path": m["path"], "input": dict(m.get("i") or {})}}
+        if not a["description"]:
+            del a["description"]
+        return a, {"text": written_as(files[file], a), "file": file, "after": str(last["id"])}
+
     def save(self, edits: dict, seen: dict, step=lambda n: None, only_these: bool = False, place: str = "Automations",
-             what=None) -> dict:
+             what=None, made: list = (), gone: list = (), back: dict | None = None) -> dict:
         """Write `edits` {id: {setting: value or None}}. `seen`: each automation's settings as the page showed them.
-        `only_these`: a reversal compares the settings it puts back, not the whole automation."""
+        `only_these`: a reversal compares the settings it puts back, not the whole automation. `made`: new automations
+        [{key: the page's own, path, name, description, i: its settings}]; `gone`: ids deleted; `back`: one deleted put
+        back as it was ({text, file, after}). All of it in one save: all or nothing."""
         step(0)
         files = self.files()
         autos = self.built(files)
         edits = {str(i): dict(e) for i, e in edits.items() if e}
-        gone = [i for i in edits if i not in autos]
-        if gone or not edits:
-            return {"ok": False, "error": "Automation no longer in the package files." if gone else "No changes to save."}
+        gone = [str(i) for i in gone]
+        if any(i not in autos for i in [*edits, *gone]):
+            return {"ok": False, "error": "Automation no longer in the package files."}
+        if not (edits or made or gone or back):
+            return {"ok": False, "error": "No changes to save."}
         clash, kept = [], []
         for i, was in seen.items():
             if i not in autos:
@@ -407,6 +493,9 @@ class PackageAutomations:
             keys = edits.get(i, {}) if only_these else {**was, **now}
             moved = [{"id": i, "k": k, "was": was.get(k), "now": now.get(k)} for k in keys
                      if not _same(was.get(k), now.get(k))]
+            if moved and i in gone:
+                return {"ok": False, "error": "Concurrent change detected in this automation. The current version is displayed.",
+                        "autos": self._rows(autos, self.running())}
             (clash if i in edits else kept).extend(moved)
         if clash:
             return {"ok": False, "clash": clash, "autos": self._rows(autos, self.running())}
@@ -419,8 +508,32 @@ class PackageAutomations:
                 f = DESCRIPTION if k == "description" else fields[path].get(k)
                 if why := self.problem(f, v, _own(autos[i]).get(k)):
                     wrong.append({"id": i, "k": k, "why": why})
+        new_ones: dict[str, tuple[dict, dict]] = {}
+        for m in made:
+            try:
+                a, where = self._new(m, autos, files, {x["alias"] for x, _ in new_ones.values()})
+            except ValueError as e:
+                return {"ok": False, "error": str(e)}
+            while a["id"] in new_ones:                    # two in the same millisecond
+                a["id"] = str(int(a["id"]) + 1)
+                where["text"] = written_as(files[where["file"]], a)
+            if (path := m["path"]) not in fields:
+                fields[path] = _fields(self.blueprint(path))[0]
+            given = a["use_blueprint"]["input"]
+            for k in {**given, **{k: None for k, f in fields[path].items() if f["req"]}}:
+                f, v = fields[path].get(k), given.get(k)
+                if f and f["t"] not in EDITED and any(_same(v, _own(x).get(k)) for x in autos.values() if x["use_blueprint"]["path"] == path):
+                    continue                              # copied from another as it is: the page has no field for it
+                if why := self.problem(f, v, None):
+                    wrong.append({"id": str(m.get("key")), "k": k, "why": why})
+            new_ones[a["id"]] = (a, where)
         if wrong:
             return {"ok": False, "invalid": wrong}
+        if back:
+            a = parse(back["text"] + "\n")[0]
+            if back["file"] not in files or str(a["id"]) in autos or a.get("alias") in {x.get("alias") for x in autos.values()}:
+                return {"ok": False, "error": "Restoration not possible: package file no longer available or name already in use."}
+            new_ones[str(a["id"])] = (a, back)
         ran, since = self.running(), self.started()
         new = {}
         for file, text in files.items():
@@ -430,9 +543,24 @@ class PackageAutomations:
                     new[file] = edited(text, mine)
                 except Uncommented as e:
                     return {"ok": False, "error": f"The change removes a comment from {file}: {e}. Edit this automation in the file."}
+        cut = {}
+        try:
+            for i in gone:
+                file = autos[i]["file"]
+                if len(parse(new.get(file, files[file]))) == 1:
+                    return {"ok": False, "error": f"Only automation in {file}: deletion is not available on this page."}
+                new[file], cut[i] = without(new.get(file, files[file]), i)
+                cut[i]["file"] = file
+            for a, where in new_ones.values():
+                file = where["file"]
+                new[file] = within(new.get(file, files[file]), where["text"], where["after"], where.get("lead", 0))
+        except ValueError as e:
+            log.warning("automations not saved: %s", e)
+            return {"ok": False, "error": "The package file cannot be changed without altering other lines. Edit it in the file."}
+        ids = [*edits, *new_ones]
         step(1)
         written, why, unsure, unlogged = [], {}, None, False
-        back = lambda said: self._back(files, new, written, ran, step, said)  # noqa: E731
+        put_back = lambda said: self._back(files, new, written, ran, step, said)  # noqa: E731
         try:
             for file, text in new.items():
                 written.append(file)
@@ -444,36 +572,43 @@ class PackageAutomations:
                 if said.get("config_check") in ("errors", "unavailable"):
                     unsure = unsure or str(said.get("config_check_errors") or said.get("config_check_error") or "not verified")
             step(2)
-            bad = self._loaded(list(edits))
-            old = self._not_restarted(list(edits), since) if unsure and not bad else []
+            bad = self._loaded(ids, tuple(gone))
+            old = self._not_restarted(ids, since) if unsure and not bad else []
         except Changed:
             written.pop()
-            return back({"error": "Concurrent change detected in the package file."})
+            return put_back({"error": "Concurrent change detected in the package file."})
         except Exception as e:  # noqa: BLE001 — ⚠️ WHATEVER FAILS ONCE A FILE IS WRITTEN PUTS IT BACK: a file left changed was told as not saved
             log.warning("automations not saved: %s: %s", type(e).__name__, e)
-            return back({"error": str(e) if isinstance(e, HAError) else f"Processing error ({type(e).__name__})."})
+            return put_back({"error": str(e) if isinstance(e, HAError) else f"Processing error ({type(e).__name__})."})
         if bad:
-            return back({"refused": bad, "why": next((why[i] for i in bad if why.get(i)), None)})
+            return put_back({"refused": bad, "names": [_name(new_ones[i][0]) if i in new_ones else _name(autos[i]) for i in bad], "why": next((why[i] for i in bad if why.get(i)), None)})
         if old:
             # ⚠️ A CONFIGURATION WITH AN ERROR ANYWHERE CAN SKIP THE RESTART AND SAY NOTHING: the previous settings then still
             # run, "on", while the file and the page say the new ones
-            return back({"refused": old, "why": f"Automation not restarted. Configuration check of the villa's system: {unsure}"})
+            return put_back({"refused": old, "names": [_name(new_ones[i][0]) if i in new_ones else _name(autos[i]) for i in old], "why": f"Automation not restarted. Configuration check of the villa's system: {unsure}"})
+        def note(i, name, line, before, after, **target):
+            nonlocal unlogged
+            try:
+                if self.history:
+                    self.history.record(place, line, {"kind": "automation", "id": i, "name": name, **target},
+                                        json.dumps(before, default=str), json.dumps(after, default=str))
+            except Exception:  # noqa: BLE001 — the villa runs the new settings: saved, its line missing and said so
+                log.exception("a saved change is not in the change log")
+                unlogged = True
         for i, e in edits.items():
             was, name = _own(autos[i]), _name(autos[i])
             path = autos[i]["use_blueprint"]["path"]
             line = what(i) if what else f"{name}: " + "; ".join(
                 f"{(DESCRIPTION if k == 'description' else fields[path][k])['n']}: "
                 f"{words(fields[path].get(k), was.get(k))} → {words(fields[path].get(k), v)}" for k, v in e.items())
-            try:
-                if self.history:
-                    self.history.record(place, line, {"kind": "automation", "id": i, "name": name},
-                                        json.dumps({k: was.get(k) for k in e}), json.dumps(e))
-            except Exception:  # noqa: BLE001 — the villa runs the new settings: saved, its line missing and said so
-                log.exception("a saved change is not in the change log")
-                unlogged = True
+            note(i, name, line, {k: was.get(k) for k in e}, e)
+        for i, (a, _) in new_ones.items():
+            note(i, _name(a), what(i) if what else f"{_name(a)}: automation created", None, _own(a), change="created")
+        for i in gone:
+            note(i, _name(autos[i]), what(i) if what else f"{_name(autos[i])}: automation deleted", cut[i], None, change="deleted")
         # from what was read and written: a villa that stops answering now has saved all the same
-        return {"ok": True, "saved": list(edits), "kept": kept, "unlogged": unlogged,
-                "autos": self._rows(self.built({**files, **new}), ran)}
+        return {"ok": True, "saved": list(edits), "made": list(new_ones), "gone": gone, "kept": kept, "unlogged": unlogged,
+                "autos": self._rows(self.built({**files, **new}), {**ran, **dict.fromkeys(new_ones, "on")})}
 
     def _not_restarted(self, ids: list[str], since: dict[str, str]) -> list[str]:
         try:
@@ -517,7 +652,15 @@ class PackageAutomations:
             return {"ok": False, "error": "This change cannot be reversed."}
         i = str(ch["target"]["id"])
         before, after = json.loads(ch["before"]), json.loads(ch["after"])
-        res = self.save({i: before}, {i: after}, step, only_these=True, place="Undo", what=lambda _: f"Reversal: {ch['what']}")
+        how = {"place": "Undo", "what": lambda _: f"Reversal: {ch['what']}"}
+        if ch["target"].get("change") == "deleted":
+            res = self.save({}, {}, step, back=before, **how)
+        elif ch["target"].get("change") == "created":
+            res = self.save({}, {i: after}, step, gone=[i], **how)
+            if res.get("autos") and not res["ok"]:
+                res = {"clash": True}
+        else:
+            res = self.save({i: before}, {i: after}, step, only_these=True, **how)
         if res.get("ok") and not res["unlogged"]:
             self.history.mark_undone(cid, max(r["id"] for r in self.history.rows(1)))
         elif res.get("clash"):

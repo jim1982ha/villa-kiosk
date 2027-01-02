@@ -391,6 +391,107 @@ def test_a_reversal_puts_back_its_own_settings_only(desk):
     assert "Subsequent change" in desk.undo(second)["error"] and len(desk.villa.writes) == n
 
 
+NEW = {"key": "page-1", "path": "shared/pump.yaml", "name": "garden_pump", "description": "Alerts under 80W.",
+       "i": {"pump": ["sensor.pool_pump"], "limit": 80, "at": "10:00:00"}}
+
+
+def autos_of(desk, file="packages/one.yaml"):
+    return yaml.safe_load(desk.villa.files[file])["automation"]
+
+
+def test_a_new_automation_is_written_beside_those_of_its_blueprint_and_can_be_reversed(desk):
+    was = dict(desk.villa.files)
+    res = desk.save({}, seen(desk), made=[NEW])
+    assert res["ok"] and len(res["made"]) == 1
+    new = autos_of(desk)[-1]
+    assert new["alias"] == "watch---garden_pump [package]" and new["id"] == res["made"][0]
+    assert new["use_blueprint"] == {"path": "shared/pump.yaml", "input": NEW["i"]} and new["description"] == "Alerts under 80W."
+    # nothing else of the villa's files moved, and the page shows it running
+    assert not [x for x in lines(was["packages/one.yaml"], desk.villa.files["packages/one.yaml"]) if x[0] == "-"]
+    assert next(a for a in res["autos"] if a["id"] == new["id"])["on"]
+    row = desk.history.rows(1)[0]
+    assert row["what"] == "garden_pump: automation created"
+    assert desk.undo(row["id"])["ok"] and desk.villa.files == was
+
+
+def test_a_new_automation_edited_since_is_not_reversed(desk):
+    aid = desk.save({}, seen(desk), made=[NEW])["made"][0]
+    first = desk.history.rows(1)[0]["id"]
+    assert desk.save({aid: {"limit": 90}}, seen(desk))["ok"]
+    assert "Subsequent change" in desk.undo(first)["error"] and len(autos_of(desk)) == 3
+
+
+def test_two_blueprints_may_each_have_an_automation_of_one_name(desk):
+    desk.villa.files["packages/two.yaml"] = TWO.replace("watch---tank_pump", "other---pool_pump").replace("shared/pump", "shared/other")
+    was = dict(desk.villa.files)
+    assert desk.save({}, {}, gone=["1"])["ok"] and desk.undo(desk.history.rows(1)[0]["id"])["ok"] and desk.villa.files == was
+    desk.villa.files["packages/one.yaml"] = ONE.replace("pool_pump [package]", "main_pump [package]")
+    assert desk.save({}, {}, made=[{**NEW, "name": "pool_pump"}])["ok"]
+
+
+@pytest.mark.parametrize("was, now", [
+    ("        at: 08:00:00\n", "        at: 08:00:00\n    description: |\n      First line.\n      Second line.\n"),    # it ends with a text
+    ('  - id: "2"\n', '\n  # the well, asked for in May\n\n  - id: "2"\n')])                                     # comments before the next
+@pytest.mark.parametrize("aid", ["1", "2"])
+def test_a_deleted_automation_comes_back_at_its_place_whatever_surrounds_it(desk, was, now, aid):
+    desk.villa.files["packages/one.yaml"] = ONE.replace("    description: Alerts under 100W.\n", "").replace(was, now)
+    before = dict(desk.villa.files)
+    res = desk.save({}, {}, gone=[aid])
+    if aid == "1" and "asked for in May" in now:
+        # the villa's writer would drop a comment left at the head of the list: refused, never lost
+        assert not res["ok"] and desk.villa.writes == [] and desk.villa.files == before
+        return
+    assert res["ok"]
+    assert "asked for in May" not in now or "asked for in May" in desk.villa.files["packages/one.yaml"]
+    assert desk.undo(desk.history.rows(1)[0]["id"])["ok"] and desk.villa.files == before
+
+
+def test_the_only_automation_of_a_file_is_not_deleted(desk):
+    desk.villa.files["packages/two.yaml"] = TWO.split("- id: plain")[0]
+    assert "Only automation" in desk.save({}, {}, gone=["3"])["error"] and desk.villa.writes == []
+
+
+def test_a_setting_the_page_has_no_field_for_is_copied_as_it_is(desk, monkeypatch):
+    monkeypatch.setattr("test_automations_tab.PUMP", PUMP + "    room:\n      name: Room\n      default: ''\n      selector: {area: {}}\n")
+    desk.villa.files["packages/one.yaml"] = ONE.replace("        limit: 200", "        limit: 200\n        room: garden")
+    assert desk.save({}, {}, made=[{**NEW, "i": {**NEW["i"], "room": "garden"}}])["ok"]
+    assert "not maintained" in desk.save({}, {}, made=[{**NEW, "name": "b", "i": {**NEW["i"], "room": "attic"}}])["invalid"][0]["why"]
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"name": "pool_pump"}, "already in use"), ({"name": "Garden pump"}, "Invalid name"), ({"path": "shared/none.yaml"}, "not in use"),
+    ({"i": {"limit": 80}}, "Required field"), ({"i": {"pump": ["siren.hall"]}}, "Sirens"), ({"i": {"pump": ["sensor.pool_pump"], "limit": 9000}}, "Permitted range")])
+def test_a_new_automation_that_cannot_work_is_refused_before_any_write(desk, change, why):
+    res = desk.save({}, seen(desk), made=[{**NEW, **change}])
+    assert not res["ok"] and why in (res.get("error") or res["invalid"][0]["why"]) and desk.villa.writes == []
+
+
+def test_a_new_automation_the_villa_refuses_takes_the_edits_saved_with_it_back(desk):
+    was, s = dict(desk.villa.files), seen(desk)
+    desk.villa.refuses = lambda a: "garden_pump" in a["alias"]
+    res = desk.save({"1": {"limit": 150}}, s, made=[NEW])
+    assert not res["ok"] and res["names"] == ["garden_pump"] and res["restored"] and desk.villa.files == was
+
+
+@pytest.mark.parametrize("aid, file", [("1", "packages/one.yaml"), ("2", "packages/one.yaml"), ("3", "packages/two.yaml")])
+def test_a_deleted_automation_leaves_every_other_line_and_comes_back_as_it_was(desk, aid, file):
+    was = dict(desk.villa.files)
+    res = desk.save({}, {aid: seen(desk)[aid]}, gone=[aid])
+    assert res["ok"] and aid not in [a["id"] for a in res["autos"]]
+    got = lines(was[file], desk.villa.files[file])
+    assert got and all(x[0] == "-" for x in got) and aid not in [str(a["id"]) for a in autos_of(desk, file)]
+    assert file != "packages/one.yaml" or "# the pumps: one line each" in desk.villa.files[file]
+    # its own comments come back with it, at its place
+    assert desk.undo(desk.history.rows(1)[0]["id"])["ok"] and desk.villa.files == was
+
+
+def test_an_automation_changed_meanwhile_is_not_deleted(desk):
+    was = seen(desk)
+    desk.villa.files["packages/one.yaml"] = ONE.replace("limit: 200", "limit: 250")
+    res = desk.save({}, {"2": was["2"]}, gone=["2"])
+    assert "Concurrent change" in res["error"] and desk.villa.writes == [] and len(autos_of(desk)) == 2
+
+
 def test_only_the_pages_client_writes_a_package_file():
     args = {"yaml_path": "automation", "file": "packages/one.yaml", "action": "replace", "content": "[]"}
     for who in ({}, {"write": True}):

@@ -1287,13 +1287,13 @@ class Vesta:
         return {"ok": False, "error": "Unknown request."}
 
     async def automations_request(self, req: dict) -> dict:
-        """The Automations tab: the villa's package automations read, a chart's readings, a save, a reversal
+        """The Automations tab: the villa's package automations read, a chart's readings, a save, one deleted, a reversal
         (package_automations.py). One save at a time: the second waits, then reads the file the first one left."""
         from vesta_shared.ha_client import HAError
         from .history import History
         from .package_automations import PackageAutomations
         do, rid = req.get("do"), str(req.get("rid") or "")
-        writes = do in ("save", "undo")
+        writes = do in ("save", "delete", "undo")
         desk = PackageAutomations(self.packages_factory(), History(self.s.history_path) if writes else None,
                                   siren=self.policy().siren_entity)
 
@@ -1310,11 +1310,16 @@ class Vesta:
                 return await asyncio.to_thread(desk.readings, req.get("ids") or [])
             if writes:
                 async with self._automations_lock:
-                    res = await asyncio.to_thread(desk.undo, int(req["id"]), step) if do == "undo" else \
-                        await asyncio.to_thread(desk.save, req.get("edits") or {}, req.get("seen") or {}, step)
+                    if do == "undo":
+                        res = await asyncio.to_thread(desk.undo, int(req["id"]), step)
+                    elif do == "delete":
+                        res = await asyncio.to_thread(desk.save, {}, req.get("seen") or {}, step, gone=[str(req["id"])])
+                    else:
+                        res = await asyncio.to_thread(desk.save, req.get("edits") or {}, req.get("seen") or {}, step,
+                                                      made=req.get("made") or [])
                 self.state.log("executed" if res.get("ok") else "failed",
                                {"system": True, "domain": "automation", "service": f"package file {do}",
-                                "entity": ", ".join(res.get("saved") or req.get("edits") or []), "error": res.get("error")})
+                                "entity": ", ".join([*(res.get("saved") or req.get("edits") or []), *(res.get("made") or []), *(res.get("gone") or [])]), "error": res.get("error")})
                 return res
         except HAError as e:
             log.warning("the Automations tab (%s): %s", do, e)

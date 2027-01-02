@@ -453,10 +453,10 @@ class UI:
     async def automations_ask(self, request):
         """The Automations tab: what it asks of the agent, answered at once with the request to follow."""
         do = request.match_info["do"]
-        if do not in ("read", "readings", "save"):
+        if do not in ("read", "readings", "save", "delete"):
             raise Refused(["Unknown request."], 404)
         body = await request.json()
-        ask = {"readings": {"ids": list}, "save": {"edits": dict, "seen": dict}}.get(do, {})
+        ask = {"readings": {"ids": list}, "save": {"edits": dict, "seen": dict, "made": list}, "delete": {"id": str, "seen": dict}}.get(do, {})
         if bad := [k for k, t in ask.items() if not isinstance(body.get(k), t)]:
             raise Refused([f"Required field missing: {', '.join(bad)}."])
         return web.json_response({"pending": requests_box.submit(self.s.data_dir, "automations",

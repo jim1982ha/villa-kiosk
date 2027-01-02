@@ -10,7 +10,7 @@ const J = JSON.stringify, same = (a, b) => J(a ?? null) === J(b ?? null);
 // what the agent answered, whole or (after a save) the automations alone
 function take(d) {
   if (d.bps) { D = d; ({ bps, secs, ents } = d); READINGS = {}; }
-  autos = d.autos; by = Object.fromEntries(autos.map((a) => [a.id, a])); COMMON = commonOf();
+  autos = [...d.autos, ...(d.drop ? [] : fresh())]; by = Object.fromEntries(autos.map((a) => [a.id, a])); COMMON = commonOf();
   if (!by[sel]) sel = (autos.find((a) => a.on) || autos[0])?.id ?? null;
   if (!autos.some((a) => a.path === bpSel)) bpSel = by[sel]?.path ?? null;
 }
@@ -22,8 +22,11 @@ const inFile = (a, k) => (k === "description" ? a.d : a.i[k]) ?? undefined;
 const val = (a, k) => { const v = k in (edits[a.id] || {}) ? edits[a.id][k] ?? undefined : inFile(a, k); return v === undefined ? bps[a.path][k]?.d ?? undefined : v; };
 const before = (a, k) => { const v = inFile(a, k); return v === undefined ? bps[a.path][k]?.d ?? undefined : v; };
 const changed = (a, k) => k in (edits[a.id] || {});
-const count = () => Object.values(edits).reduce((n, e) => n + Object.keys(e).length, 0);
+// a new automation, on the page only until it is saved: its settings are written straight into it, not kept as changes
+const fresh = () => autos.filter((a) => a.fresh);
+const count = () => fresh().length + Object.values(edits).reduce((n, e) => n + Object.keys(e).length, 0);
 function put(a, k, v) {
+  if (a.fresh) { if (k === "description") a.d = v || ""; else if (v === null) delete a.i[k]; else a.i[k] = v; return bar(); }
   const e = (edits[a.id] ??= {});
   if (same(v, before(a, k)) || (v === null && inFile(a, k) === undefined)) delete e[k]; else e[k] = v;
   if (!Object.keys(e).length) delete edits[a.id];
@@ -68,7 +71,7 @@ const prio = (a) => { const p = val(a, "vesta_priority"); return p === "follow" 
 let COMMON = {};
 function commonOf() {
   const seen = {};
-  autos.forEach((a) => Object.entries(bps[a.path]).forEach(([k, f]) => { const v = inFile(a, k) ?? f.d; if (arr(v).length) (seen[`${k}:${f.t}`] ??= []).push([a, J(Array.isArray(v) ? [...v].sort() : f.t === "duration" ? secsOf(v) : [v])]); }));
+  autos.filter((a) => !a.fresh).forEach((a) => Object.entries(bps[a.path]).forEach(([k, f]) => { const v = inFile(a, k) ?? f.d; if (arr(v).length) (seen[`${k}:${f.t}`] ??= []).push([a, J(Array.isArray(v) ? [...v].sort() : f.t === "duration" ? secsOf(v) : [v])]); }));
   return Object.fromEntries(Object.entries(seen).filter(([, l]) => l.length > 1 && new Set(l.map((x) => x[1])).size === 1).map(([k, l]) => [k, l.map((x) => x[0])]));
 }
 const common = (a, k) => COMMON[`${k}:${bps[a.path][k]?.t}`];
@@ -160,11 +163,19 @@ const WHEN = {
   roi_runtime_cap: [["detection_mode", is("power_sensor"), "power_threshold"], ["detection_mode", is("switch_like", "climate", "media_player"), "reporting_power_sensor"]],
 };
 const needs = (a, k) => (WHEN[a.b] || []).find(([, , ks]) => ks.split(" ").includes(k));
-function counts(a, k) { const w = needs(a, k); return !w || (counts(a, w[0]) && w[1](val(a, w[0]))); }
+function counts(a, k) {
+  if (a.fresh && k === "device_names" && !arr(val(a, "watched_entities")).length) return false;
+  const w = needs(a, k); return !w || (counts(a, w[0]) && w[1](val(a, w[0]))); }
 const steers = (a, k) => (WHEN[a.b] || []).some(([on]) => on === k);      // changing it changes which settings apply
 const MODES = ["alert_mode", "watchdog_mode", "mode", "detection_mode", "second_priority", "keep_off", "send_all_clear", "raise_as"];
 // in its section; the others, never filled in and applying whatever the mode, fold under "Default Values"
-const own = (a, k) => inFile(a, k) !== undefined || changed(a, k) || MODES.includes(k) || first(a, k) > 0 || !!needs(a, k);
+const own = (a, k) => a.fresh || inFile(a, k) !== undefined || changed(a, k) || MODES.includes(k) || first(a, k) > 0 || !!needs(a, k);
+
+// without a value its automation can never act: required by its blueprint, or said so in the blueprint's words
+const NEEDED = ["bad_states", "undesired_state", "expected_schedule", "last_run_tracker", "schedule_entity"];
+const lacking = (a) => Object.keys(bps[a.path]).filter((k) => counts(a, k) && !filled(val(a, k)) && (bps[a.path][k].req || NEEDED.includes(k) || (DEVKEYS.includes(k) && !/optional/i.test(bps[a.path][k].n))));
+// of an automation already in the file: only what this edit emptied, or what the mode just chosen asks for
+const gapsOf = (a) => lacking(a).filter((k) => a.fresh || changed(a, k) || (needs(a, k) && changed(a, needs(a, k)[0])));
 
 // ---- what each setting is for: one order for every blueprint
 const GROUPS = [["Monitored Devices", (k, f) => ["entity", "device", "area"].includes(f.t) && !["villa_empty_entity"].includes(k) || k === "device_names"],
@@ -379,40 +390,47 @@ function stale(a) {
 function bar() {
   const n = count(); page.dirty = n > 0; if (!n) return setBar(null);
   setBar({ label: counted("Review Changes", n), save: review,
-    discard: async () => { if (await ask({ title: "Discard All Changes?", text: Object.keys(edits).map((id) => `${by[id].n}: ${plural(Object.keys(edits[id]).length, "change", "changes")}`), ok: "Discard", danger: true })) { edits = {}; page.dirty = false; draw(); } } });
+    discard: async () => { if (await ask({ title: "Discard All Changes?", text: [...fresh().map((a) => `${a.n}: new automation`), ...Object.keys(edits).map((id) => `${by[id].n}: ${plural(Object.keys(edits[id]).length, "change", "changes")}`)], ok: "Discard", danger: true })) { edits = {}; page.dirty = false; take({ autos: autos.filter((a) => !a.fresh), drop: true }); draw(); } } });
 }
 let SAID = null;                          // what the page says of the last save
 const named = (a, k) => (k === "description" ? "Description" : bps[a.path][k]?.n || k);
 const openButton = (id, k) => button("", { onclick: () => open(id, k) }, `Open ${by[id].n}`);
 function review() {
-  const ids = Object.keys(edits), body = h("div", { class: "auto-review" }), dlg = popup(counted("Review Changes", count()), body);
-  fill(body, ids.map((id) => { const a = by[id], old = stale(a); return h("div", { class: "review" }, h("h3", {}, a.n), h("div", { class: "muted small" }, a.file),
-      yamlBox(Object.keys(edits[id]).flatMap((k) => diff(yaml(k, inFile(a, k), ""), yaml(k, edits[id][k], ""))), "small-box"),
+  const ids = Object.keys(edits), made = fresh(), gaps = [...made, ...ids.map((id) => by[id])].flatMap(gapsOf), body = h("div", { class: "auto-review" }), dlg = popup(counted("Review Changes", count()), body);
+  const missed = (a) => gapsOf(a).map((k) => note("alert", `Required Field Missing: ${named(a, k)}`, null, button("", { onclick: () => { dlg.close(); open(a.id, k); } }, "Complete Field")));
+  fill(body, made.map((a) => h("div", { class: "review" }, h("h3", {}, a.n, " ", chip("New", "warn")), h("div", { class: "muted small" }, a.file), yamlBox(wholeYaml(a).slice(1).map(([, l]) => ["add", l]), "small-box"), missed(a))),
+    ids.map((id) => { const a = by[id], old = stale(a); return h("div", { class: "review" }, h("h3", {}, a.n), h("div", { class: "muted small" }, a.file),
+      yamlBox(Object.keys(edits[id]).flatMap((k) => diff(yaml(k, inFile(a, k), ""), yaml(k, edits[id][k], ""))), "small-box"), missed(a),
       old.length ? note("warn", `Description contains the previous value: ${old.join(", ")}`, null, button("", { onclick: () => { dlg.close(); open(id, "description"); } }, "Edit Description")) : null,
       Object.keys(edits[id]).map((k) => { const o = left(a, k); return o.length ? note("warn", `${named(a, k)} remains ${shownValue(o[0], k, val(o[0], k))} in: ${o.map((x) => x.n).join(", ")}`, null, button("", { onclick: () => { o.forEach((x) => put(x, k, val(a, k))); dlg.close(); draw(); review(); } }, o.length > 1 ? counted("Apply to All", o.length) : `Apply to ${o[0].n}`)) : null; })); }),
-    h("p", {}, `Saving restarts the modified ${ids.length > 1 ? "automations" : "automation"} and resets active delay timers.`),
-    h("div", { class: "actions" }, button("primary", { onclick: () => save(dlg, body, ids) }, "Save")));
+    made.length ? h("p", {}, made.length > 1 ? "The new automations are active after saving." : "The new automation is active after saving.") : null,
+    !ids.length ? null : h("p", {}, `Saving restarts the modified ${ids.length > 1 ? "automations" : "automation"} and resets active delay timers.`),
+    h("div", { class: "actions" }, button("primary", { disabled: gaps.length > 0, onclick: () => save(dlg, body, ids) }, "Save")));
 }
 const STEPS = (n) => ["Reading current file", "Writing changes", counted("Validating automations", n), "Restoring previous version"];
-async function save(dlg, body, ids) {
+// `del`: the automation deleted, else every change of the page is saved
+async function save(dlg, body, ids, del = null) {
   const list = h("ol", { class: "save-steps", "aria-live": "polite" }), head = dlg.querySelector(".popup-head"), stay = (e) => e.preventDefault();
-  const steps = STEPS(ids.length);
-  fill(head, h("h2", {}, "Save in Progress")); fill(body, list); dlg.addEventListener("cancel", stay); dlg.addEventListener("click", (e) => { if (e.target === dlg) e.stopImmediatePropagation(); }, true);
+  const made = del ? [] : fresh(), steps = STEPS(ids.length + made.length || 1);
+  fill(head, h("h2", {}, del ? "Deletion in Progress" : "Save in Progress")); fill(body, list); dlg.addEventListener("cancel", stay); dlg.addEventListener("click", (e) => { if (e.target === dlg) e.stopImmediatePropagation(); }, true);
   let was = 0;
   const show = (at) => { const back = at === 3; if (!back) was = at;
     fill(list, (back ? steps : steps.slice(0, 3)).map((t, i) => { const bad = back && i === was, now = i === at, done = i < at && !bad && !(back && i > was);
       return back && i > was && !now ? null : h("li", { class: bad ? "bad" : done ? "done" : now ? "now" : "" }, h("span", { class: "mark" }, bad ? "!" : done ? "✓" : ""), t); })); };
   show(0);
-  const seen = Object.fromEntries(autos.map((a) => [a.id, { description: a.d, ...a.i }]));
+  const seen = Object.fromEntries(autos.filter((a) => !a.fresh).map((a) => [a.id, { description: a.d, ...a.i }]));
   let res;
-  try { res = await agent("save", { edits, seen }, (n) => show(n)); } catch (e) { res = { ok: false, error: reasons(e)[0] }; }
+  try { res = await (del ? agent("delete", { id: del.id, seen: { [del.id]: seen[del.id] } }, show) : agent("save", { edits, seen, made: made.map((a) => ({ key: a.id, path: a.path, name: a.n, description: a.d, i: a.i })) }, show)); } catch (e) { res = { ok: false, error: reasons(e)[0] }; }
   dlg.removeEventListener("cancel", stay); dlg.close();
   // the words of each refusal are taken before the page holds the file as it is now
   if (res.clash) SAID = { kind: "clash", rows: res.clash.map((c) => ({ ...c, mine: edits[c.id]?.[c.k], edited: c.k in (edits[c.id] || {}) })) };
-  else if (res.ok) SAID = { kind: "saved", n: res.saved.length, name: by[res.saved[0]]?.n, kept: res.kept, unlogged: res.unlogged };
-  else SAID = { kind: "refused", ...res };
-  if (res.autos) take(res);
-  if (res.ok) edits = {};
+  else if (res.ok) SAID = { kind: "saved", del: del?.n, made: made.map((a) => a.n), n: res.saved.length, name: by[res.saved[0]]?.n, kept: res.kept, unlogged: res.unlogged };
+  else SAID = { kind: "refused", del: del?.n, ...res };
+  const at = made.findIndex((a) => a.id === sel);
+  if (res.ok && at >= 0) sel = res.made[at];
+  if (res.ok && del) delete edits[del.id];
+  if (res.autos) take({ ...res, drop: res.ok && !del });
+  if (res.ok && !del) edits = {};
   Object.entries(edits).forEach(([id, e]) => { if (!by[id]) delete edits[id]; else Object.keys(e).forEach((k) => put(by[id], k, e[k])); });
   draw();
 }
@@ -421,14 +439,14 @@ function said() {
   if (!SAID) return null;
   const s = SAID, close = button("", { onclick: () => { SAID = null; draw(); } }, "Close");
   const moved = (c) => h("p", {}, h("b", {}, `${by[c.id]?.n}, ${named(by[c.id], c.k)}`), `: ${shownValue(by[c.id], c.k, c.was)} → ${shownValue(by[c.id], c.k, c.now)}`);
-  if (s.kind === "saved") return note(s.kept.length ? "warn" : "", "Changes Saved Successfully",
+  if (s.kind === "saved") return note(s.kept.length ? "warn" : "", s.del ? "Automation Deleted Successfully" : s.made.length && !s.n ? (s.made.length > 1 ? "Automations Created Successfully" : "Automation Created Successfully") : "Changes Saved Successfully",
     h("div", {}, s.kept.length ? [h("p", {}, "Concurrent changes retained:"), s.kept.filter((c) => by[c.id]).map(moved)] : null,
-      h("p", {}, `${s.n > 1 ? `${s.n} automations` : s.name} restarted and validated. ${s.unlogged ? "Change Log entry not recorded: reversal not available." : `Reversal: ${where("changes")}.`}`)), close);
+      h("p", {}, `${s.del ? `${s.del} stopped and removed.` : [s.made.length ? `${s.made.join(", ")} active and validated.` : "", s.n ? `${s.n > 1 ? `${s.n} automations` : s.name} restarted and validated.` : ""].filter(Boolean).join(" ")} ${s.unlogged ? "Change Log entry not recorded: reversal not available." : `Reversal: ${where("changes")}.`}`)), close);
   if (s.kind === "refused") {
-    const first = s.invalid?.[0], id = first?.id || s.refused?.[0], after = h("p", {}, `${s.written ? (s.restored ? "Previous version restored. " : "Previous version not restored: verify the package file. ") : ""}Unsaved changes retained.`);
+    const first = s.invalid?.[0], id = [first?.id || s.refused?.[0]].find((i) => by[i]), after = h("p", {}, `${s.written ? (s.restored ? "Previous version restored. " : "Previous version not restored: verify the package file. ") : ""}${s.del ? "Automation not deleted." : "Unsaved changes retained."}`);
     const why = s.invalid ? s.invalid.map((x) => h("p", {}, `${by[x.id].n}, ${named(by[x.id], x.k)}: ${x.why}`))
-      : s.refused ? [h("p", {}, `Not running after the save: ${s.refused.map((i) => by[i]?.n).join(", ")}.`), s.why ? h("p", {}, s.why) : null] : h("p", {}, s.error || "No reason provided.");
-    return note("alert", s.unknown ? "Save Result Unknown" : id ? `Save Failed: ${by[id].n} Rejected` : "Save Failed", h("div", {}, why, after), [id ? openButton(id, first?.k) : null, close]);
+      : s.refused ? [h("p", {}, `${s.del ? "Still running after the deletion" : "Not running after the save"}: ${(s.names || s.refused.map((i) => by[i]?.n)).join(", ")}.`), s.why ? h("p", {}, s.why) : null] : h("p", {}, s.error || "No reason provided.");
+    return note("alert", s.unknown ? "Save Result Unknown" : s.del ? `Deletion Failed: ${s.del}` : id ? `Save Failed: ${by[id].n} Rejected` : "Save Failed", h("div", {}, why, after), [id ? openButton(id, first?.k) : null, close]);
   }
   const names = [...new Set(s.rows.map((c) => by[c.id]?.n))].join(", "), mine = s.rows.filter((c) => c.edited && by[c.id]), other = s.rows.filter((c) => !c.edited && by[c.id]);
   const keep = (theirs) => { mine.forEach((c) => put(by[c.id], c.k, theirs ? before(by[c.id], c.k) : c.mine)); SAID = null; draw(); };
@@ -441,12 +459,39 @@ function said() {
     mine.length ? [button("", { onclick: () => keep(true) }, mine.length > 1 ? "Keep Current Values" : `Keep Current: ${val1(mine[0], mine[0].now)}`), button("primary", { onclick: () => keep(false) }, mine.length > 1 ? "Apply Entered Values" : `Apply Entered: ${val1(mine[0], mine[0].mine)}`)] : close);
 }
 
+// ---- a new automation: its blueprint, its name, and the settings of another one to start from
+function create() {
+  const names = [...new Map(autos.map((a) => [a.path, a.b]))].sort((x, y) => x[1].localeCompare(y[1]));
+  let path = by[sel]?.path || names[0][0], from = "";
+  const body = h("div", { class: "auto-review" }), dlg = popup("Create Automation", body), name = h("input", { type: "text", spellcheck: "false", placeholder: "Example: garden_pump", "aria-label": "Name", oninput: () => drawOk() });
+  const why = h("div", { class: "small hint" }), ok = button("primary", { onclick: () => make() }, "Create");
+  const line = (label, tipText, ctl, more = null) => h("div", { class: "new-line" }, h("span", { class: "with-info" }, label, infoButton(label, tipText)), ctl, more);
+  const copy = h("div"), drawCopy = () => { from = ""; fill(copy, dropdown([["", "None (default values)"], ...autos.filter((a) => a.path === path && !a.fresh).map((a) => [a.id, a.n])], from, (v) => { from = v; }, "Copy Settings From")); };
+  const drawOk = () => { const t = name.value.trim(), bad = t && !/^[a-z0-9_]+$/.test(t) ? "Permitted characters: lower-case letters, digits and _." : autos.some((a) => a.path === path && a.n === t) ? "Name already in use." : ""; why.textContent = bad; ok.disabled = !t || !!bad; };
+  const make = () => {
+    const like = autos.find((a) => a.path === path), base = from ? JSON.parse(J(by[from].i)) : {}, t = name.value.trim();
+    Object.keys(bps[path]).forEach((k) => { if (!(k in base) && ["entity", "device", "area"].includes(bps[path][k].t) && common({ path }, k)) base[k] = JSON.parse(J(inFile(common({ path }, k)[0], k) ?? bps[path][k].d)); });
+    const a = { id: String(Date.now()), alias: `${like.b}---${t} [package]`, n: t, path, b: like.b, file: like.file, on: true, d: from ? by[from].d : "", i: base, fresh: true };
+    autos.push(a); by[a.id] = a; sel = a.id; openOnPhone = true; SHOW = "all"; SEARCH = ""; VIEW = "settings"; dlg.close(); draw();
+  };
+  fill(body, line("Blueprint", "Defines the available settings. Blueprints themselves are not modified.", dropdown(names, path, (v) => { path = v; drawCopy(); drawOk(); }, "Blueprint")),
+    line("Name", "Displayed in the automation list. Lower-case letters, digits and _.", name, why), line("Copy Settings From", "Settings of an existing automation with the same blueprint, used as initial values.", copy),
+    h("div", { class: "actions" }, button("", { onclick: () => dlg.close() }, "Cancel"), ok));
+  drawCopy(); drawOk(); name.focus();
+}
+// out of the file at once, after one question; a new one not saved yet is only taken off the page
+async function remove(a) {
+  if (a.fresh) { if (await ask({ title: `Discard ${a.n}?`, text: "The new automation has not been saved.", ok: "Discard", danger: true })) { take({ autos: autos.filter((x) => x !== a), drop: true }); draw(); } return; }
+  if (!await ask({ title: `Delete Automation ${a.n}?`, text: `The automation is stopped immediately and removed from ${a.file}. Its open alert is closed. Reversal: ${where("changes")}.`, ok: "Delete Automation", danger: true })) return;
+  const body = h("div", { class: "auto-review" }); save(popup("", body), body, [], a);
+}
+
 // ---- the list
 function listCard(again) {
   const box = h("div", { class: "auto-list" });
   const match = (a) => (SHOW === "all" || (SHOW === "on") === a.on) && `${a.n} ${a.n.replaceAll("_", " ")} ${a.b} ${val(a, "description")} ${missing(a).length ? "not found" : ""} ${DEVKEYS.flatMap((k) => arr(val(a, k))).map((i) => nameOf(i) + " " + i).join(" ")}`.toLowerCase().includes(SEARCH.trim().toLowerCase());
   const item = (a) => h("div", { class: "skill-item" + (a.id === sel ? " on" : "") + (a.on ? "" : " is-off"), "data-id": a.id }, h("button", { type: "button", class: "skill-open", onclick: () => { sel = a.id; openOnPhone = true; placed(sel); again(); } },
-    h("span", { class: "skill-name" }, h("b", {}, a.n), changed1(a) ? chip("Modified", "warn") : null, missing(a).length ? chip("Device Not Found", "warn") : null, a.on ? (prio(a) ? chip(prio(a), "gray") : null) : chip("Inactive", "gray")), h("div", { class: "d" }, short(a))));
+    h("span", { class: "skill-name" }, h("b", {}, a.n), a.fresh ? chip("New", "warn") : null, changed1(a) ? chip("Modified", "warn") : null, missing(a).length ? chip("Device Not Found", "warn") : null, a.on ? (prio(a) ? chip(prio(a), "gray") : null) : chip("Inactive", "gray")), h("div", { class: "d" }, short(a))));
   const drawList = () => { const found = autos.filter(match), g = new Map(); found.forEach((a) => g.set(a.path, [...(g.get(a.path) || []), a]));
     const keep = box.scrollTop;
     fill(box, found.length ? [...g].map(([b, l]) => folded(l[0].b, String(l.length), !!SEARCH || l.some((a) => a.on) || l.some((a) => a.id === sel), l.map(item))) : none("No Matching Records", "p")); box.scrollTop = keep; };
@@ -476,11 +521,12 @@ function pane(a, list, again) {
     fill(body, h("div", { class: "auto-cols" }, h("div", {}, left.map(part)), h("div", {}, right.map(part), group("General Information", null, mk("description")))),
       rest.length ? folded("Default Values", `(${rest.length})`, false, h("div", { class: "auto-cols" }, h("div", {}, rest.filter((_, i) => i % 2 === 0).map(mk)), h("div", {}, rest.filter((_, i) => i % 2).map(mk)))) : null);
   }
-  const status = h("span", { class: "chips" }, chip(a.on ? "Active" : "Inactive", a.on ? "" : "gray"));
+  const status = h("span", { class: "chips" }, a.fresh ? chip("New", "warn") : chip(a.on ? "Active" : "Inactive", a.on ? "" : "gray"));
   const node = h("div", {}, h("div", { class: "back-to-list-wrap" }, h("button", { type: "button", class: "btn back-to-list", onclick: () => { openOnPhone = false; again(); } }, "‹ Automation List")),
     lost.length ? note("warn", `${plural(lost.length, "device", "devices")} not found in the villa's system`, h("div", { class: "muted" }, lost.join(", "))) : null,
     cardWith(status, a.n, `Blueprint: ${a.b}. Select a value to edit the corresponding field.`, say0, ch?.node),
-    cardWith(segmented([["settings", "Form"], ["yaml", "YAML"]], VIEW, (v) => { VIEW = v; again(); }, "View"), "Configuration", "Parameters applicable to this automation.", body));
+    cardWith(segmented([["settings", "Form"], ["yaml", "YAML"]], VIEW, (v) => { VIEW = v; again(); }, "View"), "Configuration", "Parameters applicable to this automation.", body,
+      h("div", { class: "actions" }, button("danger push-right", { onclick: () => remove(a) }, a.fresh ? "Discard Automation" : "Delete Automation"))));
   return { node, focusField };
 }
 let view = null;
@@ -525,7 +571,7 @@ const ABOUT = tip("Automations identified by ", h("b", {}, "[package]"), " in th
 function draw() {
   const t = tabbed("automations", [["one", "Record View", null, one], ["side", "Per blueprint", null, side]]);
   const unread = D.unread?.length ? note("warn", "Blueprint Not Available", h("p", {}, `Automations not displayed. Blueprint: ${D.unread.join(", ")}.`)) : null;
-  fill($view, h("div", { class: "autos" }, h("div", { class: "card-title" }, h("h2", {}, counted("Automations", autos.length), infoButton("Automations", ABOUT))), unread, said(), t.bar, t.body)); bar();
+  fill($view, h("div", { class: "autos" }, h("div", { class: "card-title" }, h("h2", {}, counted("Automations", autos.length), infoButton("Automations", ABOUT)), h("div", { class: "card-title-right" }, button("", { onclick: create }, "Create Automation"))), unread, said(), t.bar, t.body)); bar();
   if (SAID) scrollTo(0, 0);
 }
 // The tab: everything read again each time it opens (`id`: the automation the address names)

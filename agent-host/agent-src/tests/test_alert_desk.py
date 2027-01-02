@@ -1172,6 +1172,22 @@ def test_a_rule_deleted_while_its_alert_is_open_still_closes_it(store):
     assert _tick(store, villa, 5 + clear)["rule_gone"] == [iid]
 
 
+@pytest.mark.parametrize("left, uid, others, closes", [
+    (True, "1789", True, True), (True, None, True, True), (False, "1789", True, False), (True, None, False, False)])
+def test_an_automation_deleted_from_its_file_closes_its_alert(store, left, uid, others, closes):
+    # the villa's system keeps a deleted automation's entity as "unavailable", marked restored: gone all the same. One that
+    # is unavailable without that mark is broken, not deleted: its alert stays; so it does while no automation is loaded yet (the villa's system starting)
+    class Left(Automations):
+        def states(self, ids=None):
+            return {**super().states(ids), RULE: {"entity_id": RULE, "state": "unavailable", "attributes": {"restored": True} if left else {"id": "1789"}}}
+    iid = desk.intake(store, event(**({"rule_uid": uid} if uid else {}), mode="state", bad_states=BAD), T0, occupancy_reader=lambda: "x")["incident_id"]
+    villa = Left({"automation.something_else": "42"} if others else {}, **{"lock.front_door": [(T0 - timedelta(minutes=10), "unlocked")]})
+    clear = desk._params(None).behaviour("clear_minutes")
+    _tick(store, villa, 5)
+    assert _tick(store, villa, 5 + clear)["rule_gone"] == ([iid] if closes else [])
+    assert bool(store.incident(iid)["closed_at"]) is closes
+
+
 def test_a_rule_of_a_kind_with_no_route_takes_its_names_priority():
     # owner, 2026-10-19: "if the alert name has critical_ in its name: P1; if not, P2" — the kinds with a route
     # keep it, and a rule's own priority still wins
