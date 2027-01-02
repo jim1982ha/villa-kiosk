@@ -127,7 +127,7 @@ function Tile({ t, onOpen, menu, lone = false }: {
         <Icon size={20} />
         {mark && (
           <img className="summary-tile-mark" src={mark.src} alt="" aria-hidden="true" style={{
-            width: `${mark.size * 100}%`, top: `${-mark.out * 100}%`, right: `${-mark.out * 100}%` }} />
+            ["--mark-size" as string]: `${mark.size * 100}%`, ["--mark-out" as string]: `${-mark.out * 100}%` }} />
         )}
       </span>
       <span className="summary-tile-text">

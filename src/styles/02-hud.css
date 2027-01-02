@@ -537,19 +537,9 @@
      clipped. Forcing the width to the tiles' own size (capped at 99vw) lets
      the bar use the FULL viewport before any scroll kicks in. */
   width: max-content;
-  /* Reserve an 80px gutter on each side for whatever might sit in either
-     bottom corner — today just the first-person joystick on the right (the
-     view-mode toggle that used to justify the LEFT gutter moved into
-     hud-left-col, but this stays centred either way so removing it isn't
-     load-bearing the way it was for the phone rule below, which anchored
-     asymmetrically instead of centring). z-index alone (.bottom-bar is
-     above this) used to just make a corner control paint ON TOP when the
-     tile row was wide enough to reach it — clickable, but visually
-     overlapping the tiles underneath. Capping the width so the bar's own
-     edge stops short of the corner fixes the overlap at the source instead
-     of only fixing which layer wins it. Bar stays scrollable (overflow-x)
-     for whatever tiles don't fit in what's left. */
-  max-width: min(calc(99vw - 160px), 1900px);
+  /* The screen's width but a small margin: the seven labelled tiles are about 1100px and fit from 1181px, where they
+     start (below). No room is kept beside the bar for the joystick any more: it stands above it (--summary-bar-clear). */
+  max-width: min(calc(99vw - 24px), 1900px);
   --bar-pad: 6px; --bar-radius: 30px;
   padding: var(--bar-pad); border-radius: var(--bar-radius);   /* the glass (body, blur, shine): 01-base.css, every bar's */
   border: 1px solid var(--glass-edge);
@@ -627,11 +617,14 @@
 /* A problem (an unlocked lock, a high energy draw): the status amber, the one "needs attention" colour, as the
    capsule, ringed in it, and the chip's corner mark (.summary-tile-mark); the chip itself keeps its family's colour (owner,
    2026-11-21: "Locks 1 Unlocked" looked like "Lights 3 On" when the whole chip was amber). */
+/* ⚠️ ITS OWN FILL AND EDGE: 08-shared.css's .tone-warn is a card's (a tint and an edge), and drew a second, faint outline
+   round this tile (owner's screenshot, 2027-01-02). */
+.summary-tile.tone-warn { background: transparent; border-color: transparent; }
 .summary-tile.tone-warn { box-shadow: inset 0 0 0 99px color-mix(in srgb, var(--status-warning) var(--glass-on), transparent), inset 0 0 0 1.5px var(--status-warning); }
 /* The map badges' own corner mark, baked by the badge renderer (badgeIcons.markImage): its size and its place outside
    the chip's top-right corner come with it, as fractions of the chip. */
 .summary-tile-icon { position: relative; }
-.summary-tile-mark { position: absolute; height: auto; pointer-events: none; }
+.summary-tile-mark { position: absolute; width: var(--mark-size); top: var(--mark-out); right: var(--mark-out); height: auto; pointer-events: none; }
 .summary-tile.tone-off .summary-tile-value { color: var(--text-secondary); }
 
 
@@ -798,7 +791,7 @@
      fix for that stretched it edge-to-edge (left AND right set, width:auto)
      and centred the tiles inside — which trades a lopsided bar for an
      oversized one: on a portrait phone the tiles narrow to an icon over its value
-     (see the 640px rule below), so a full-width bar is mostly empty glass with
+     (see the 1180px rule below), so a full-width bar is mostly empty glass with
      a huddle of icons in the middle. Reported from a 412px Android as exactly
      that.
 
@@ -808,8 +801,7 @@
      has always had. ⚠️ Do not re-introduce `left` + `right` + `width: auto`
      here: setting both insets on an absolutely-positioned box overrides
      max-content sizing outright, which is what made it full-width. Only the
-     max-width needs a phone value, because the base one reserves a 160px
-     gutter for bottom-corner controls that a phone does not have. */
+     max-width needs a phone value, for its own margins and the notch. */
   .summary-bar {
     /* max(), not a flat 14px and not `14px + inset` — the home-indicator
        gesture area still has to be cleared on a phone that has one (a bare
@@ -838,72 +830,51 @@
     justify-content: center;
     justify-content: safe center;
   }
-  .summary-tile { min-width: 96px; padding: 9px 14px 9px 9px; gap: 10px; }
-  .summary-tile-icon { width: 40px; height: 40px; }
-  .summary-tile-icon svg { width: 21px; height: 21px; }
-  .summary-tile-value { font-size: var(--text-md); }
 }
 
-/* ── Narrow portrait phone: each tile is its icon over its value ────────────
-   The row is centred with its own max-width, so on a portrait phone the last
-   labelled tile was always half off the edge ("LIG  4 O") and the live value
-   it exists to show was the part that got cut. The label goes (the icon says
-   which tile it is) and the value moves under the icon, small: "2 On", "26°C",
-   "Locked", "Scenes".
-   ⚠️ NOT BARE ICONS (owner, 2026-12-06): the tiles were icon chips alone
-   here, so the Lights tile never said "2 On" and the scene tile was a sparkle
-   with no word.
-   ⚠️ ONE ROW, SLID LEFT AND RIGHT (owner, 2026-12-11, a friend's iPhone: "make sure the bottom bar is all on 1 row,
-   with possibility to right left slide"): past the bar's width the tiles no longer wrap to a second row (Scenes
-   sat alone under the others); the row scrolls sideways, as on every other screen (.summary-bar: overflow-x, safe
-   center).
-   ⚠️ SEVEN TILES FIT A PHONE'S WIDTH (owner, 2026-12-11: "reduce the margin between icon in the bottom bar on mabile
-   phone screen, so it all fit within this width", a 402px iPhone): no gap between the tiles, 3px each side of a
-   tile's word and 4px round the bar; a tile is a finger's width (--touch-min) unless its word is wider. Seven tiles
-   ("30.4°C", "Off", "All Off", "15.3 kW", "Locked", "Online", "Scenes") come to about 6 x 44 + 48 + 2 x 4 + 2 = 322px:
-   inside 402 - 28 = 374 on that iPhone and 360 - 28 = 332 on a small Android (each tile is an eighth of the screen
-   since 2026-12-23, below). They were 7 x 52 + 6 x 2 + 2 x 7 + 2 =
-   392, and Scenes was cut. More tiles still slide.
-
-   Width-and-orientation driven, not overflow-driven, because CSS has no "if
-   this box overflows" selector. Portrait is qualified on purpose: the same
-   phone in landscape has room for the labels and keeps them. */
-@media (max-width: 640px) and (orientation: portrait) {
-  .summary-bar { flex-wrap: nowrap; column-gap: 0; --bar-pad: 4px; touch-action: pan-x; overscroll-behavior-x: contain; }
-  .summary-bar > * { flex-shrink: 0; }
-  .summary-tile { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 3px 5px;
-    /* ⚠️ A WIDER TILE, SO A WIDER BAR (owner, 2026-12-23: "increase the padding between the icons in the bottom bar …
-       so that it takes a bit more space (but don't make it take the full width of the screen), so it's easier to click
-       on the icons"): an eighth of the screen each, so seven tiles take about nine tenths of it (362px of 402, 325px
-       of 360) with a margin on both sides; the room added is the tile's own, no dead gap. More tiles still slide. */
-    /* 44px, not --touch-min (48 on Android): seven tiles must fit a 360px screen; a tile is 52px tall, with no gap */
-    min-width: clamp(44px, 12.5vw, 64px); }
-  /* a long word ("1 Unlocked") keeps clear of its capsule's round side; a short one leaves the tile its width */
-  .summary-tile:is(.tone-on, .tone-warn) { padding-inline: 8px; }
+/* ── Every screen but a laptop's: each tile is its icon over its value ───────
+   Seven labelled tiles are about 1100px, past the edge of a phone on its side, an open foldable and a tablet (owner,
+   2027-01-02: "considering all screen form factors"). Up to 1180px (breakpoints.ts) the label goes (the icon says which tile it is) and the value moves
+   under the icon, small: "2 On", "26°C", "Locked", "Scenes".
+   ⚠️ NOT BARE ICONS (owner, 2026-12-06): the Lights tile never said "2 On" and the scene tile was a sparkle with no word.
+   ⚠️ THE HIGHLIGHT IS THE ICON'S, NEVER THE WORD'S (owner, 2027-01-02, "2 Unlocked"): a capsule round the whole tile took
+   the word's width, and a long word ran into its round ends. One size for every tile; the word is free under it, and the
+   "!" sits on the capsule's corner, clear of the icon.
+   ⚠️ ONE ROW, ALL OF IT IN SIGHT (owner, 2026-12-11: "all on 1 row", "so it all fit within this width"): a tile is an
+   eighth of the screen (owner, 2026-12-23: easier to press) and gives way down to its own word, so a long word
+   takes its room from the others instead of pushing Scenes off the edge. A row still too long slides sideways. */
+@media (max-width: 1180px) {
+  .summary-bar { flex-wrap: nowrap; column-gap: 0; --bar-pad: 5px; touch-action: pan-x; overscroll-behavior-x: contain; }
+  /* width, not a flex basis: the bar is as wide as its tiles (max-content), which a basis does not count in */
+  .summary-bar > * { flex: 0 1 auto; width: clamp(40px, 12.5vw, 84px); min-width: max-content; }
+  .summary-menu-anchor > .summary-tile { flex: 1 0 auto; }
+  .summary-tile { flex-direction: column; justify-content: center; gap: 3px; padding: 5px 8px; min-width: max-content; }
   .summary-tile-label { display: none; }
   .summary-tile-text { align-items: center; }
-  .summary-tile-value { font-family: var(--font-ui); font-size: var(--text-2xs); font-weight: 600; line-height: 1.15; }
+  /* overflow: the word is never cut here, and a clipped line lost the top of "°" */
+  .summary-tile-value { font-family: var(--font-ui); font-size: var(--text-xs); font-weight: 600; line-height: 1.15; overflow: visible; }
 
-  /* ONE frame, not two. The BAR is the single floating surface (see
-     .summary-bar) and a tile is a section of it — but the icon chip carries
-     its own fill and hairline so that it stays a legible object when it sits
-     BESIDE a label. Here the chip sits over a small word, so its border would
-     draw a box inside a box. Reported as a redundant frame around each icon.
-
-     ⚠️ State is NOT lost with the fill. The chip's background is
-     categorySurface()'s --tile-fill, but that is the second of three signals,
-     not the only one: the GLYPH keeps --tile-glyph (the same colour the map
-     badge bakes) and the tile keeps its tone capsule (.tone-on/.tone-warn's
-     inset box-shadow). Both survive here, so on/off still reads at a glance
-     without the plate. */
+  /* No plate and no edge of its own: the icon stands straight on the glass, so its colour is drawn toward the ink
+     (--glass-ink: the bulb was 2:1). On or in trouble, it wears the capsule. */
   .summary-tile-icon {
-    /* no plate: straight on the glass, so its colour is drawn toward the ink (--glass-ink: the bulb was 2:1) */
+    width: 52px; height: 28px; border-radius: 14px; border-color: transparent; background: none;
     color: color-mix(in srgb, var(--tile-glyph, var(--text-secondary)) var(--glass-ink), var(--text-primary));
-    background: none; border-color: transparent;
-    width: auto; height: auto;
   }
-  /* The glyph and its word together keep the tap target past --touch-min (26 + 2 + 13 + 11 = 52). */
-  .summary-tile-icon svg { width: 26px; height: 26px; }
+  .summary-tile-icon svg { width: 22px; height: 22px; }
+  .summary-tile:is(.tone-on, .tone-warn) { box-shadow: none; }
+  .summary-tile.tone-on .summary-tile-icon { background: color-mix(in srgb, var(--tile-ring, var(--accent)) var(--glass-on), transparent); }
+  .summary-tile.tone-warn .summary-tile-icon {
+    background: color-mix(in srgb, var(--status-warning) var(--glass-on), transparent); box-shadow: inset 0 0 0 1.5px var(--status-warning);
+  }
+  .summary-tile-mark { width: 15px; top: -4px; right: -3px; }
+}
+/* A phone upright. The word is the type scale's smallest step from 360px up; under it (a closed foldable, 344px) it
+   follows the screen, 11px there, or a long word pushes Scenes off the edge. */
+@media (max-width: 640px) {
+  .summary-bar { max-width: calc(100vw - 12px); --bar-pad: 4px; }
+  .summary-tile { padding-inline: 2px; }
+  .summary-tile-value { font-size: min(var(--text-2xs), calc(6.25vw - 10.5px)); }
+  .summary-tile-icon { width: clamp(36px, 9.7vw, 40px); }
 }
 
 
